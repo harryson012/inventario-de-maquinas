@@ -126,6 +126,12 @@ def _e_antigo(item, hoje):
             and (hoje - data).days > ANOS_DRIVER_ANTIGO * 365)
 
 
+def _sem_nome(item):
+    """Aparelho sem nome: mostra o código do hardware, que serve para procurar o driver."""
+    codigo = item["ids"].split("|")[0]
+    return f"Aparelho desconhecido ({codigo})" if codigo else "Aparelho desconhecido"
+
+
 def classificar(instalados, ofertas, hoje=None):
     """Cruza os drivers instalados com as ofertas do Windows Update."""
     hoje = hoje or date.today()
@@ -163,7 +169,7 @@ def classificar(instalados, ofertas, hoje=None):
             situacao = "ok"
 
         lista.append({
-            "dispositivo": item["nome"] or (oferta["modelo"] if oferta else "") or "Aparelho desconhecido",
+            "dispositivo": item["nome"] or (oferta["modelo"] if oferta else "") or _sem_nome(item),
             "classe": item["classe"],
             "fabricante": item["fabricante"],
             "versao": item["versao"],

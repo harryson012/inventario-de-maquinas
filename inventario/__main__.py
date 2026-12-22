@@ -8,6 +8,7 @@ import webbrowser
 from pathlib import Path
 
 from .coleta import coletar_tudo
+from .drivers import contar
 from .relatorio import alertas, salvar_csv, salvar_html, salvar_json
 
 
@@ -46,7 +47,11 @@ def main(argv=None):
     print(f"Inventário de {nome} salvo em {pasta.resolve()}")
     for aviso in alertas(inv):
         print(f"  Atenção: {aviso}")
-    if inv["drivers"]["mensagem"]:
+    total = contar(inv["drivers"])
+    if inv["drivers"]["verificacao"] == "ok":
+        print(f"  Drivers: {len(inv['drivers']['lista'])} verificados, "
+              f"{total['com_atualizacao']} para atualizar, {total['problema']} com problema.")
+    else:
         print(f"  Drivers: {inv['drivers']['mensagem']}")
 
     if args.abrir and "html" in formatos:

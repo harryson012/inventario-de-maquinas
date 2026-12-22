@@ -45,6 +45,8 @@ def test_problema_e_desativado():
     sem_driver = instalado("Som", "A", data="", versao="", codigo=28)
     assert classificar([sem_driver], [], HOJE)[0]["detalhe"] == "Sem driver instalado"
     assert situacao([instalado("Som", "A", codigo=22)]) == "ok"
+    sem_nome = instalado("", "PCI\\VEN_1234|PCI\\VEN", data="", versao="", codigo=28)
+    assert classificar([sem_nome], [], HOJE)[0]["dispositivo"] == "Aparelho desconhecido (PCI\\VEN_1234)"
 
 
 def test_antigo_so_vale_para_classes_e_fabricantes_certos():
