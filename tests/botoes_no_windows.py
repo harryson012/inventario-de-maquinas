@@ -21,7 +21,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-from inventario import __version__, atualizar, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
+from inventario import __version__, atualizar, janelas, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
 
 TEMP = Path(tempfile.mkdtemp())
 AVISO = TEMP / "endereco.txt"
@@ -150,6 +150,21 @@ def fechou():
 
 esperar(fechou, 40, "o programa continuou aberto depois de fechar a janela")
 ok("uma janela so, e fecha junto com ela")
+
+# Atualização: a versão nova fecha a janela que a anterior deixou aberta
+comum = {k: v for k, v in AMBIENTE.items() if k != "INVENTARIO_TESTE"}
+antiga = subprocess.Popen([str(exe)], env=comum)
+esperar(lambda: len(janelas.abertas()) == 1, 60, "a janela não abriu")
+subprocess.run(["taskkill", "/f", "/t", "/pid", str(antiga.pid)], capture_output=True)
+time.sleep(2)
+assert len(janelas.abertas()) == 1, "a janela deveria continuar aberta até a versão nova fechar"
+AVISO.unlink(missing_ok=True)
+nova = subprocess.Popen([str(exe)], env=dict(AMBIENTE, INVENTARIO_ATUALIZADO_DE="1.0.0"))
+url = novo_endereco()
+esperar(lambda: not janelas.abertas(), 20, "a janela antiga continuou aberta")
+post(url + "sair")
+nova.wait(timeout=30)
+ok("a versao nova fecha a janela da anterior")
 
 # 5. Segundo plano: atualiza o ativo sem abrir nada
 antes = gravados[0].read_text(encoding="utf-8")

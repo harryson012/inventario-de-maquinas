@@ -14,6 +14,7 @@ from .atualizar import VARIAVEL, limpar_antigo
 from .coleta import coletar_basico, coletar_tudo
 from .drivers import coletar_drivers, contar
 from .enviar import achar_edge
+from .janelas import fechar_anteriores
 from .painel import do_csv, gerar_painel
 from .relatorio import alertas, salvar_csv, salvar_html, salvar_json
 from .servidor import Servidor, anotar_sessao, ja_aberto, salvar_relatorios
@@ -113,6 +114,8 @@ def abrir_programa():
     if not loja.na_loja():
         limpar_antigo()
     veio_de = os.environ.pop(VARIAVEL, None)  # existe (mesmo vazio) quando foi o próprio programa que abriu este
+    if veio_de is not None:
+        fechar_anteriores()  # a versão anterior já fechou; falta a janela dela
     aberto = ja_aberto()
     if aberto and instalar.esta_instalado() and veio_de is None:
         return abrir_janela(aberto)  # já está aberto: só mostra outra janela

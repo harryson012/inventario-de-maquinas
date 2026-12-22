@@ -45,7 +45,7 @@ A consulta precisa de internet e pode levar alguns minutos. Se a consulta falhar
 
 ## Botões do programa
 
-- **Atualizar:** procura a versão nova no GitHub, baixa, confere o arquivo, instala e reabre o programa.
+- **Atualizar:** procura a versão nova no GitHub, baixa, confere o arquivo, instala, fecha a janela antiga e reabre o programa.
 - **Enviar relatório:** tira um print do inventário (não da área de trabalho), copia e abre uma [issue](https://github.com/harryson012/inventario-de-maquinas/issues) já preenchida. É só colar o print com Ctrl+V e criar. O texto e o print saem sem nome do computador, usuário e IP, porque as issues são públicas.
 
 Num relatório salvo, os botões só explicam o que fazer.
@@ -142,6 +142,7 @@ inventario/
   chamados.py    envio para o Sistema de Chamados
   telas.py       abertura, instalação, Ativos e Ajustes
   instalar.py    instalação, atalhos, início com o Windows e remoção
+  janelas.py     fecha a janela da versão anterior depois de atualizar
   config.py      preferências
   atualizar.py   procura e instala a versão nova do .exe
   enviar.py      print e relatório de problema

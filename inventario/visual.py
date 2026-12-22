@@ -170,7 +170,7 @@ SCRIPT = """
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('[data-vista]').forEach(function (a) {
-    a.addEventListener('click', function () { location.hash = a.dataset.vista; });
+    a.addEventListener('click', function () { history.replaceState(null, '', '#' + a.dataset.vista); abrir(a.dataset.vista); });
   });
   window.addEventListener('hashchange', function () { abrir(location.hash.slice(1)); });
   abrir(location.hash.slice(1));
@@ -236,7 +236,7 @@ SCRIPT_INSTALAR = """
   el('instalar').addEventListener('click', function () {
     travar(true); situacao.textContent = 'Instalando...';
     chamar('instalar', { area: el('area').checked, inicio: el('inicio').value }).then(function () {
-      situacao.textContent = 'Instalado. O programa vai abrir em outra janela. Pode fechar esta.';
+      situacao.textContent = 'Instalado. Esta janela fecha e o programa abre sozinho.';
       setTimeout(function () { window.close(); }, 1500);
     }).catch(function (e) { travar(false); situacao.textContent = 'Não deu para instalar: ' + e.message; });
   });
@@ -398,7 +398,7 @@ SCRIPT_BOTOES = """
       el('barra-atualizar').firstChild.style.width = s.pct + '%';
       if (s.fase === 'baixando') { fechado(tAtu, 'Baixando: ' + s.pct + '%'); return setTimeout(acompanhar, 400); }
       el('barra-atualizar').hidden = true;
-      if (s.fase === 'pronto') return fechado(tAtu, 'Versão ' + s.mensagem + ' instalada. O programa vai abrir de novo em outra janela. Pode fechar esta.');
+      if (s.fase === 'pronto') { setTimeout(function () { window.close(); }, 2000); return fechado(tAtu, 'Versão ' + s.mensagem + ' instalada. Esta janela fecha e o programa abre de novo sozinho.'); }
       if (s.fase === 'em-dia') return fechado(tAtu, 'Você já está na versão mais nova.');
       fechado(tAtu, 'Não deu para atualizar: ' + s.mensagem); instalar.hidden = false;
     }).catch(function (e) { el('barra-atualizar').hidden = true; fechado(tAtu, 'Não deu para acompanhar: ' + e.message); });
