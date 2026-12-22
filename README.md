@@ -45,7 +45,7 @@ A consulta precisa de internet e pode levar alguns minutos. Se a consulta falhar
 
 ## Botões do programa
 
-- **Atualizar:** procura a versão nova no GitHub, baixa, confere o arquivo, instala, fecha a janela antiga e reabre o programa.
+- **Atualizar:** procura a versão nova no GitHub, baixa, confere o arquivo, instala, fecha a janela antiga e reabre o programa. Instalado, ele também se atualiza sozinho quando a janela está fechada (dá para desligar em Ajustes).
 - **Enviar relatório:** tira um print do inventário (não da área de trabalho), copia e abre uma [issue](https://github.com/harryson012/inventario-de-maquinas/issues) já preenchida. É só colar o print com Ctrl+V e criar. O texto e o print saem sem nome do computador, usuário e IP, porque as issues são públicas.
 
 Num relatório salvo, os botões só explicam o que fazer.
@@ -67,6 +67,8 @@ Junta todos os computadores numa página só, com modelo, sistema, memória, dis
 
 ## Sistema de chamados
 
+O [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) 1.3.0 ou mais novo, no mesmo computador, lê sozinho a lista de máquinas com os problemas de cada uma: disco cheio, pouca memória, drivers e tempo sem contato. Lá, um clique abre o chamado já preenchido.
+
 Em **Ajustes > Sistema de chamados**, o botão **Enviar máquinas** manda os aparelhos da aba Ativos para o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) (versão 1.2.0 ou mais nova), que passa a mostrar a máquina, os alertas e o número de série em cada chamado. O sistema de chamados não tem login e só atende o próprio computador, então os dois precisam estar no mesmo PC. A pasta da equipe garante que todas as máquinas vão juntas.
 
 ## Relatórios gerados
@@ -78,6 +80,8 @@ Em **Ajustes > Sistema de chamados**, o botão **Enviar máquinas** manda os apa
 ## Instalar (Windows)
 
 Baixe o **InventarioDeMaquinas.exe** na [última versão](https://github.com/harryson012/inventario-de-maquinas/releases/latest), abra e clique em **Instalar**. Ele fica no Menu Iniciar, não precisa de administrador nem do Python, e pode ser removido em Configurações > Aplicativos. Também dá para só abrir, sem instalar.
+
+Ao fechar a janela, o programa continua ao lado do relógio e mantém os dados do computador em dia. Clique no ícone para abrir de novo. Para sair de vez, clique com o botão direito no ícone e em **Sair**. Em Ajustes dá para desligar.
 
 Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo** (acontece com programas novos sem assinatura digital paga).
 
