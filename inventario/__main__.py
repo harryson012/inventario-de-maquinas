@@ -99,9 +99,9 @@ def adotar_pasta_da_equipe():
 
 def abrir_programa():
     limpar_antigo()
-    veio_de = os.environ.pop(VARIAVEL, "")
+    veio_de = os.environ.pop(VARIAVEL, None)  # existe (mesmo vazio) quando foi o próprio programa que abriu este
     aberto = ja_aberto()
-    if aberto and instalar.esta_instalado() and not veio_de:
+    if aberto and instalar.esta_instalado() and veio_de is None:
         return abrir_janela(aberto)  # já está aberto: só mostra outra janela
     if instalar.esta_instalado():
         instalar.registrar(sys.executable)  # mantém a versão certa em Aplicativos instalados
@@ -109,7 +109,7 @@ def abrir_programa():
         adotar_pasta_da_equipe()
 
     perguntar = instalar.no_exe() and not instalar.esta_instalado()
-    servidor = Servidor(perguntar_instalar=perguntar, veio_de=veio_de)
+    servidor = Servidor(perguntar_instalar=perguntar, veio_de=veio_de or "")
     endereco = servidor.iniciar()
     if not (perguntar and aberto):  # não esconde o instalado, que precisa ser fechado antes de instalar por cima
         anotar_sessao(endereco)
