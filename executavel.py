@@ -2,7 +2,7 @@
 
 Para gerar o .exe no Windows:
     pip install pyinstaller
-    pyinstaller --onefile --name InventarioDeMaquinas executavel.py
+    pyinstaller --onefile --noconsole --icon docs/icone.ico --name InventarioDeMaquinas executavel.py
 O arquivo fica em dist/InventarioDeMaquinas.exe
 """
 

@@ -16,6 +16,7 @@ from urllib.parse import quote
 from . import __version__
 from .atualizar import REPOSITORIO
 from .drivers import contar
+from .powershell import executar
 
 VISTAS = ("painel", "drivers", "discos")  # a lista de programas fica de fora: diz muito sobre a pessoa
 LIMITE_URL = 7000
@@ -27,6 +28,8 @@ def sem_dados_pessoais(inv):
     limpo["sistema"].update(maquina="Computador", usuario="oculto")
     limpo["rede"] = [{"placa": "placa", "ip": "oculto"} for _ in inv["rede"]]
     limpo["programas"] = []
+    limpo["maquina"].update(serie="", uuid="")
+    limpo["drivers"]["portateis"] = []
     return limpo
 
 
@@ -56,7 +59,7 @@ def tirar_print(inv, vista, destino):
         subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
                         f"--user-data-dir={pasta}/perfil", f"--window-size=1320,{altura}",
                         f"--screenshot={destino}", f"{pagina.as_uri()}#{vista}"],
-                       capture_output=True, timeout=60)
+                       capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
     if not destino.is_file():
         raise RuntimeError("o Edge não gerou a imagem")
 
@@ -66,11 +69,7 @@ def copiar_imagem(caminho):
     script = ("$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms, System.Drawing; "
               "$i = [System.Drawing.Image]::FromFile($env:INVENTARIO_PRINT); "
               "[System.Windows.Forms.Clipboard]::SetDataObject($i, $true, 10, 200); $i.Dispose()")
-    resultado = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", script],
-                               env=dict(os.environ, INVENTARIO_PRINT=str(caminho)), capture_output=True, timeout=30,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if resultado.returncode != 0:
-        raise RuntimeError("não foi possível copiar o print")
+    executar(script, 30, dict(os.environ, INVENTARIO_PRINT=str(caminho)))
 
 
 def texto(inv, descricao):

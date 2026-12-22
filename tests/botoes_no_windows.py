@@ -1,87 +1,185 @@
 """Teste de ponta a ponta no Windows do GitHub (não roda com o pytest).
 
-1. Abre o .exe desta versão e usa os botões: página, print e cópia do print.
-2. Gera um .exe marcado como 0.0.1 e atualiza até a última versão publicada de verdade.
+Usa o .exe de verdade: instala, abre, usa os botões, fecha pela janela, roda em
+segundo plano, desinstala e atualiza a partir da última versão publicada.
 """
 
 import hashlib
 import json
+import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.error
 import urllib.request
+import winreg
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-from inventario import atualizar, enviar  # noqa: E402
+from inventario import atualizar, enviar, instalar  # noqa: E402
+
+TEMP = Path(tempfile.mkdtemp())
+AVISO = TEMP / "endereco.txt"
+AMBIENTE = dict(os.environ, INVENTARIO_TESTE=str(AVISO))
+AMBIENTE.pop("INVENTARIO_DADOS", None)
+OPCOES = ["--onefile", "--noconsole", "--icon", str(RAIZ / "docs/icone.ico")]
 
 
-def abrir(exe):
-    p = subprocess.Popen([str(exe), "--so-servidor"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    for linha in p.stdout:
-        achou = re.search(rb"ENDERECO (\S+)", linha)
-        if achou:
-            return p, achou.group(1).decode()
-    raise SystemExit("o programa fechou sem abrir o servidor")
+def esperar(teste, segundos, oque):
+    fim = time.monotonic() + segundos
+    while time.monotonic() < fim:
+        try:
+            valor = teste()
+            if valor:
+                return valor
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.5)
+    log = Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/erro.log")
+    raise SystemExit(f"FALHOU: {oque}\n{log.read_text(encoding='utf-8') if log.exists() else ''}")
 
 
 def post(url, dados=None):
-    return json.load(urllib.request.urlopen(urllib.request.Request(url, json.dumps(dados or {}).encode()), timeout=90))
+    try:
+        return json.load(urllib.request.urlopen(urllib.request.Request(url, json.dumps(dados or {}).encode()), timeout=90))
+    except urllib.error.HTTPError as erro:
+        raise SystemExit(f"FALHOU: {url.rsplit('/', 1)[-1]} {erro.read().decode()}") from None
 
 
-exe = RAIZ / "dist/InventarioDeMaquinas.exe"
-p, url = abrir(exe)
-pagina = urllib.request.urlopen(url).read().decode()
-assert "b-atualizar" in pagina and "b-relatorio" in pagina
-print("versao:", post(url + "versao"))
+def pagina(url):
+    return urllib.request.urlopen(url, timeout=30).read().decode()
+
+
+def novo_endereco():
+    return esperar(lambda: AVISO.is_file() and AVISO.read_text(), 60, "o programa não abriu")
+
+
+def abrir(exe):
+    AVISO.unlink(missing_ok=True)
+    return subprocess.Popen([str(exe)], env=AMBIENTE), novo_endereco()
+
+
+def valor(chave, nome):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, chave) as k:
+            return winreg.QueryValueEx(k, nome)[0]
+    except OSError:
+        return ""
+
+
+def pasta_do_windows(nome):
+    return Path(subprocess.run(["powershell", "-NoProfile", "-Command", f"[Environment]::GetFolderPath('{nome}')"],
+                               capture_output=True, text=True).stdout.strip())
+
+
+def ok(texto):
+    print("OK", texto.encode("ascii", "replace").decode(), flush=True)
+
+
+# 1. Instalar
+p, url = abrir(RAIZ / "dist/InventarioDeMaquinas.exe")
+assert "Instalar no computador" in pagina(url)
+AVISO.unlink()
+post(url + "instalar", {"area": True, "inicio": "fundo"})
+url = novo_endereco()
+p.wait(timeout=30)
+exe = instalar.exe_instalado()
+atalhos = [pasta_do_windows(n) / "Inventário de Máquinas.lnk" for n in ("Programs", "Desktop")]
+assert exe.is_file() and all(a.is_file() for a in atalhos), atalhos
+assert valor(instalar.CHAVE_INICIO, instalar.VALOR) == f'"{exe}" --segundo-plano'
+assert valor(instalar.CHAVE_REMOVER, "DisplayName") == "Inventário de Máquinas"
+ok("instalou, com atalhos e inicio com o Windows")
+
+# 2. Abertura, relatório e ativos
+assert "Montando o invent" in pagina(url) or "v-painel" in pagina(url)
+esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
+html = pagina(url)
+assert "v-ativos" in html and "v-ajustes" in html and socket.gethostname() in html
+print(json.dumps(post(url + "coleta")["etapas"]))
+equipe = TEMP / "pasta equipe"
+equipe.mkdir()
+post(url + "pasta", {"caminho": str(equipe)})
+gravados = list((equipe / "ativos").glob("pc-*.json"))
+assert len(gravados) == 1
+ativo = json.loads(gravados[0].read_text(encoding="utf-8"))
+print({k: ativo[k] for k in ("nome", "tipo", "fabricante", "modelo", "serie", "detalhes")})
+assert ativo["nome"] == socket.gethostname()
+post(url + "ativo", {"tipo": "Celular", "fabricante": "Samsung", "modelo": "Galaxy A15", "quantidade": 4})
+assert "5 ativos em uso, de 2 modelos" in pagina(url)
+assert urllib.request.urlopen(url + "ativos.xlsx").read(2) == b"PK"
+copia = post(url + "distribuir")["caminho"]
+assert Path(copia).stat().st_size == exe.stat().st_size
+post(url + "config", {"cor": "azul"})
+assert 'data-cor="azul"' in pagina(url)
+ok("aba Ativos, pasta da equipe, planilha e cor")
+
+# 3. Print e área de transferência
 post(url + "print", {"vista": "drivers"})
 png = urllib.request.urlopen(url + "print.png").read()
 assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 20000, len(png)
-print("print:", len(png), "bytes")
-copia = RAIZ / "print-teste.png"
-copia.write_bytes(png)
-enviar.copiar_imagem(copia)
+(TEMP / "p.png").write_bytes(png)
+enviar.copiar_imagem(TEMP / "p.png")
 tem = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command",
                       "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::ContainsImage()"],
                      capture_output=True, text=True).stdout.strip()
-print("print na área de transferência:".encode("ascii", "ignore").decode(), tem)
-assert tem == "True"
-p.communicate(b"\n", timeout=20)
-assert p.returncode == 0
+assert tem == "True", tem
+ok("print")
 
+# 4. Abrir de novo mostra a janela do que já está aberto; fechar a janela fecha o programa
+segundo = subprocess.run([str(exe)], env=AMBIENTE, timeout=60)
+assert segundo.returncode == 0
+time.sleep(12)
+post(url + "coleta")  # continua aberto por causa da janela
+subprocess.run(["taskkill", "/f", "/im", "msedge.exe"], capture_output=True)
+
+
+def fechou():
+    return "InventarioDeMaquinas.exe" not in subprocess.run(
+        ["tasklist", "/fi", "imagename eq InventarioDeMaquinas.exe"], capture_output=True, text=True).stdout
+
+
+esperar(fechou, 40, "o programa continuou aberto depois de fechar a janela")
+ok("uma janela so, e fecha junto com ela")
+
+# 5. Segundo plano: atualiza o ativo sem abrir nada
+antes = gravados[0].read_text(encoding="utf-8")
+time.sleep(1)
+assert subprocess.run([str(exe), "--segundo-plano"], env=AMBIENTE, timeout=200).returncode == 0
+assert gravados[0].read_text(encoding="utf-8") != antes
+ok("segundo plano")
+
+# 6. Desinstalar
+subprocess.run([str(exe), "--desinstalar", "--sem-perguntar"], env=AMBIENTE, timeout=60, check=True)
+esperar(lambda: not exe.exists(), 40, "o programa não foi apagado")
+assert not any(a.exists() for a in atalhos)
+assert not valor(instalar.CHAVE_INICIO, instalar.VALOR) and not valor(instalar.CHAVE_REMOVER, "DisplayName")
+assert gravados[0].is_file()
+ok("desinstalou sem apagar os ativos")
+
+# 7. Atualizar: uma cópia marcada como 0.0.1 vira a última versão publicada
 init = RAIZ / "inventario/__init__.py"
 original = init.read_text(encoding="utf-8")
-pasta = RAIZ / "teste atualização"
-pasta.mkdir(exist_ok=True)
 try:
     init.write_text(re.sub(r'__version__ = "[^"]+"', '__version__ = "0.0.1"', original), encoding="utf-8")
-    subprocess.run(["pyinstaller", "--onefile", "--name", "Velho", "--distpath", str(RAIZ / "velho"),
+    subprocess.run(["pyinstaller", *OPCOES, "--name", "Velho", "--distpath", str(TEMP / "velho"),
                     str(RAIZ / "executavel.py")], check=True, capture_output=True, cwd=RAIZ)
 finally:
     init.write_text(original, encoding="utf-8")
-alvo = pasta / "InventarioDeMaquinas.exe"
-shutil.copy(RAIZ / "velho/Velho.exe", alvo)
+alvo = TEMP / "teste atualização" / "InventarioDeMaquinas.exe"
+alvo.parent.mkdir()
+shutil.copy(TEMP / "velho/Velho.exe", alvo)
 ultima = atualizar.procurar()
 p, url = abrir(alvo)
 post(url + "atualizar")
-for _ in range(200):
-    estado = post(url + "progresso")
-    if estado["fase"] != "baixando":
-        break
-    time.sleep(0.3)
-print("atualizacao:", estado)
-assert estado["fase"] == "pronto" and estado["mensagem"] == ultima["versao"]
+estado = esperar(lambda: (e := post(url + "progresso"))["fase"] != "baixando" and e, 120, "a atualização não terminou")
+assert estado["fase"] == "pronto" and estado["mensagem"] == ultima["versao"], estado
 assert hashlib.sha256(alvo.read_bytes()).hexdigest() == ultima["sha256"]
 p.wait(timeout=30)
-for _ in range(60):  # a versão nova precisa abrir sozinha
-    time.sleep(1)
-    lista = subprocess.run(["tasklist", "/fi", "imagename eq InventarioDeMaquinas.exe"], capture_output=True, text=True).stdout
-    if "InventarioDeMaquinas.exe" in lista:
-        break
-else:
-    raise SystemExit("a versão nova não abriu")
-print("versao nova aberta sozinha")
+esperar(lambda: not fechou(), 60, "a versão nova não abriu")
 subprocess.run(["taskkill", "/f", "/im", "InventarioDeMaquinas.exe"], capture_output=True)
+ok(f"atualizou da 0.0.1 para a {ultima['versao']} e reabriu")

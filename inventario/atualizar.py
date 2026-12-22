@@ -89,11 +89,12 @@ def instalar(progresso=lambda pct: None):
     return info["versao"]
 
 
-def reabrir():
-    """Abre o .exe já atualizado numa janela nova."""
-    ambiente = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", **{VARIAVEL: __version__})
-    subprocess.Popen([sys.executable], env=ambiente, cwd=Path(sys.executable).parent,
-                     creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+def reabrir(exe=None, veio_de=__version__):
+    """Abre o .exe já atualizado (ou recém-instalado)."""
+    exe = Path(exe or sys.executable)
+    ambiente = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", **{VARIAVEL: veio_de})
+    subprocess.Popen([str(exe)], env=ambiente, cwd=exe.parent, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def limpar_antigo():

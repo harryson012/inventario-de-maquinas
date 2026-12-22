@@ -8,6 +8,8 @@ INVENTARIO_FALSO = {
                 "versao": "11", "build": "10.0.22631", "ligado_desde": "22/12/2026 08:00"},
     "hardware": {"processador": "Intel Core i5", "nucleos_fisicos": 4, "nucleos_logicos": 8,
                  "memoria_total_gb": 4.0, "memoria_em_uso_pct": 70.0},
+    "maquina": {"tipo": "Desktop", "fabricante": "Dell", "modelo": "OptiPlex 3080", "serie": "ABC1234", "uuid": "u-1",
+                "placa": "Dell 0KP0FT", "processador": "Intel Core i5-10400", "bios": {"versao": "2.4.0", "data": "", "fabricante": "Dell"}},
     "discos": [{"unidade": "C:\\", "ponto_de_montagem": "C:\\", "sistema_de_arquivos": "NTFS",
                 "total_gb": 237.0, "livre_gb": 10.0, "uso_pct": 95.8}],
     "rede": [{"placa": "Ethernet", "ip": "192.168.0.10"}],

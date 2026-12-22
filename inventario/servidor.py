@@ -8,24 +8,36 @@ computador acessa (127.0.0.1), e o endereço tem um código secreto que muda a c
 import json
 import os
 import secrets
+import shutil
+import sys
 import tempfile
 import threading
+import time
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import atualizar, enviar
-from .relatorio import gerar_html
+from . import ativos, atualizar, coleta, config, drivers, enviar, instalar, telas
+from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
+
+ESPERA_ABRIR = 90   # segundos para a janela aparecer
+ESPERA_FECHAR = 8   # segundos sem janela até o programa fechar (recarregar a página leva menos que isso)
 
 
 class Servidor:
-    def __init__(self, inv, abrir_navegador=webbrowser.open, encerrar=None):
+    def __init__(self, inv=None, abrir_navegador=webbrowser.open, encerrar=None, perguntar_instalar=False, veio_de=""):
         self.inv = inv
+        self.veio_de = veio_de
         self.abrir_navegador = abrir_navegador
         self.encerrar = encerrar or self._reabrir_e_sair
-        self.pagina = gerar_html(inv).encode("utf-8")
+        self.perguntar_instalar = perguntar_instalar
+        self.coleta = {"fase": "pronto" if inv else "coletando", "etapas": [], "mensagem": ""}
         self.estado = {"fase": "parado", "pct": 0, "mensagem": ""}
         self.trava = threading.Lock()
+        self.janelas = 0
+        self.sem_janela_desde = time.monotonic() + ESPERA_ABRIR - ESPERA_FECHAR
+        self.fim = threading.Event()
         self.print = Path(tempfile.mkdtemp(prefix="inventario-")) / "print.png"
         self.codigo = secrets.token_urlsafe(24)
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), self._criar_tratador())
@@ -37,7 +49,125 @@ class Servidor:
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         return self.endereco
 
+    def esperar_fechar(self):
+        """Segura o programa aberto até a última janela fechar (ou alguém pedir para sair)."""
+        while not self.fim.wait(1):
+            ocupado = self.estado["fase"] in ("baixando", "pronto")
+            if not self.janelas and not ocupado and time.monotonic() - self.sem_janela_desde > ESPERA_FECHAR:
+                break
+        shutil.rmtree(self.print.parent, ignore_errors=True)
+
+    # ---------- coleta e páginas ----------
+
+    def coletar(self):
+        """Lê a máquina em segundo plano. A tela aparece antes de o Windows Update responder."""
+        threading.Thread(target=self._coletar, daemon=True).start()
+
+    def _coletar(self):
+        def avisar(etapa):
+            self.coleta = dict(self.coleta, etapas=[*self.coleta["etapas"], etapa])
+        try:
+            inv = coleta.coletar_basico(avisar)
+            inv["atualizado_de"] = self.veio_de
+            avisar("Lendo os drivers")
+            inv["drivers"], instalados = drivers.ler_instalados(inv["maquina"])
+            avisar("Atualizando a lista de ativos")
+            try:
+                ativos.registrar_este_computador(inv)
+            except (OSError, RuntimeError):
+                pass  # pasta da equipe fora do ar: a aba Ativos mostra o motivo
+            self.inv = inv
+            if instalados is not None:
+                self.coleta = dict(self.coleta, fase="drivers")
+                completo = drivers.consultar_windows_update(inv["drivers"], instalados, inv["maquina"])
+                self.inv = dict(inv, drivers=completo)
+            salvar_relatorios(self.inv)
+        except Exception as erro:  # qualquer falha precisa aparecer na tela
+            if self.inv is None:
+                self.coleta = dict(self.coleta, fase="erro", mensagem=str(erro))
+                return
+        self.coleta = dict(self.coleta, fase="pronto")
+
+    def pagina(self):
+        preferencias = config.carregar()
+        if self.perguntar_instalar:
+            return telas.instalacao(preferencias, instalar.exe_instalado().exists(), preferencias["pasta_equipe"])
+        if self.inv is None:
+            return telas.abertura(preferencias)
+        programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(),
+                    "instalado": instalar.esta_instalado(), "no_exe": instalar.no_exe()}
+        try:
+            programa["ativos"] = ativos.ler_todos()
+        except (OSError, RuntimeError) as erro:
+            programa["erro_ativos"] = str(erro)
+        pagina = gerar_html(self.inv, programa)
+        self.inv.pop("atualizado_de", None)  # as novidades aparecem uma vez só
+        return pagina
+
     # ---------- o que os botões fazem ----------
+
+    def ver_coleta(self, _dados):
+        return self.coleta
+
+    def mudar_config(self, dados):
+        return config.salvar(**{k: str(v) for k, v in dados.items() if k in ("cor", "modo")})
+
+    def mudar_inicio(self, dados):
+        if not instalar.esta_instalado():
+            raise RuntimeError("instale o programa primeiro")
+        instalar.mudar_inicio(dados.get("quando"))
+        return {"ok": True}
+
+    def escolher_pasta(self, dados):
+        ativos.escolher_pasta(dados.get("caminho"))
+        if self.inv:
+            ativos.registrar_este_computador(self.inv)
+        return {"ok": True}
+
+    def distribuir(self, _dados):
+        """Deixa o programa na pasta da equipe, para instalar nos outros computadores."""
+        if not instalar.no_exe():
+            raise RuntimeError("só funciona no .exe")
+        destino = Path(config.carregar()["pasta_equipe"]) / atualizar.ARQUIVO
+        provisorio = destino.with_suffix(".tmp")
+        shutil.copyfile(sys.executable, provisorio)
+        provisorio.replace(destino)
+        return {"caminho": str(destino)}
+
+    def abrir_relatorios(self, _dados):
+        if not hasattr(os, "startfile"):
+            raise RuntimeError(f"os relatórios estão em {pasta_relatorios()}")
+        os.startfile(pasta_relatorios())
+        return {"ok": True}
+
+    def salvar_ativo(self, dados):
+        ativos.salvar_ativo(dados)
+        return {"ok": True}
+
+    def dar_baixa(self, dados):
+        ativos.dar_baixa(dados.get("id"), dados.get("baixado"))
+        return {"ok": True}
+
+    def importar(self, dados):
+        return ativos.importar(str(dados.get("nome", "")), str(dados.get("conteudo", "")))
+
+    def instalar_programa(self, dados):
+        fechar_outro(self.endereco)
+        exe = instalar.instalar(bool(dados.get("area")), str(dados.get("inicio", "nao")))
+        atualizar.reabrir(exe, self.veio_de)
+        threading.Timer(3, self.fim.set).start()
+        return {"ok": True}
+
+    def so_abrir(self, _dados):
+        with self.trava:
+            if self.perguntar_instalar:
+                self.perguntar_instalar = False
+                self.coletar()
+        return {"ok": True}
+
+    def sair(self, _dados):
+        self.fim.set()
+        return {"ok": True}
 
     def versao(self, _dados):
         info = atualizar.procurar()
@@ -90,7 +220,11 @@ class Servidor:
 
     def _criar_tratador(self):
         servidor = self
-        acoes = {"versao": self.versao, "atualizar": self.atualizar, "progresso": self.progresso,
+        acoes = {"coleta": self.ver_coleta, "config": self.mudar_config, "inicio": self.mudar_inicio,
+                 "pasta": self.escolher_pasta, "distribuir": self.distribuir, "abrir-relatorios": self.abrir_relatorios,
+                 "ativo": self.salvar_ativo, "baixa": self.dar_baixa, "importar": self.importar,
+                 "instalar": self.instalar_programa, "so-abrir": self.so_abrir, "sair": self.sair,
+                 "versao": self.versao, "atualizar": self.atualizar, "progresso": self.progresso,
                  "print": self.tirar_print, "relatorio": self.enviar_relatorio}
 
         class Tratador(BaseHTTPRequestHandler):
@@ -103,30 +237,56 @@ class Servidor:
                     return None
                 return partes[2]
 
-            def _responder(self, corpo, tipo="application/json", codigo=200):
+            def _responder(self, corpo, tipo="application/json", codigo=200, anexo=""):
                 self.send_response(codigo)
                 self.send_header("Content-Type", tipo)
                 self.send_header("Content-Length", str(len(corpo)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Referrer-Policy", "no-referrer")
+                if anexo:
+                    self.send_header("Content-Disposition", f'attachment; filename="{anexo}"')
                 self.end_headers()
                 self.wfile.write(corpo)
 
             def do_GET(self):
                 rota = self._rota()
                 if rota == "":
-                    self._responder(servidor.pagina, "text/html; charset=utf-8")
+                    self._responder(servidor.pagina().encode("utf-8"), "text/html; charset=utf-8")
+                elif rota == "vivo":
+                    self._acompanhar_janela()
+                elif rota == "ativos.xlsx":
+                    self._responder(ativos.planilha(ativos.ler_todos()), anexo="inventario-de-ativos.xlsx",
+                                    tipo="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
                 elif rota == "print.png" and servidor.print.is_file():
                     self._responder(servidor.print.read_bytes(), "image/png")
                 else:
                     self._responder(b"{}", codigo=404)
 
+            def _acompanhar_janela(self):
+                """Conexão que fica aberta enquanto a janela existir. Quando ela cai, a janela fechou."""
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                with servidor.trava:
+                    servidor.janelas += 1
+                try:
+                    while not servidor.fim.wait(1.5):
+                        self.wfile.write(b": aberto\n\n")
+                        self.wfile.flush()
+                except OSError:
+                    pass
+                finally:
+                    with servidor.trava:
+                        servidor.janelas -= 1
+                        servidor.sem_janela_desde = time.monotonic()
+
             def do_POST(self):
-                acao = acoes.get(self._rota())
+                rota = self._rota()
+                acao = acoes.get(rota)
                 if not acao:
                     return self._responder(b"{}", codigo=404)
                 try:
-                    tamanho = min(int(self.headers.get("Content-Length") or 0), 20000)
+                    tamanho = min(int(self.headers.get("Content-Length") or 0), 12_000_000 if rota == "importar" else 20000)
                     resposta, codigo = acao(json.loads(self.rfile.read(tamanho) or b"{}")), 200
                 except Exception as erro:
                     resposta, codigo = {"erro": str(erro)}, 500
@@ -136,3 +296,49 @@ class Servidor:
                 pass
 
         return Tratador
+
+
+def pasta_relatorios():
+    pasta = config.pasta_dados() / "relatorios"
+    pasta.mkdir(exist_ok=True)
+    return pasta
+
+
+def salvar_relatorios(inv, com_csv=True):
+    pasta, nome = pasta_relatorios(), inv["sistema"]["maquina"]
+    salvar_json(inv, pasta / f"{nome}.json")
+    salvar_html(inv, pasta / f"{nome}.html")
+    if com_csv:
+        salvar_csv(inv, pasta / "inventario.csv")
+
+
+# ---------- uma janela só ----------
+
+def _chamar(endereco, acao):
+    pedido = urllib.request.Request(endereco + acao, b"{}")
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(pedido, timeout=3) as resposta:
+        return json.load(resposta)
+
+
+def ja_aberto():
+    """Endereço do programa que já está aberto, ou ''."""
+    endereco = str(config.ler_json(config.pasta_dados() / "sessao.json").get("endereco") or "")
+    if not endereco.startswith("http://127.0.0.1:"):
+        return ""
+    try:
+        _chamar(endereco, "coleta")
+        return endereco
+    except (OSError, ValueError):
+        return ""
+
+
+def fechar_outro(meu):
+    """Antes de instalar por cima, fecha o programa que estiver aberto."""
+    outro = ja_aberto()
+    if outro and outro != meu:
+        _chamar(outro, "sair")
+        time.sleep(3)
+
+
+def anotar_sessao(endereco):
+    config.gravar_json(config.pasta_dados() / "sessao.json", {"endereco": endereco})

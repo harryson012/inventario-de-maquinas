@@ -10,11 +10,12 @@ De onde vem cada resposta:
 O programa só avisa: ele não instala nem altera nenhum driver.
 """
 
-import json
 import platform
 import re
 import subprocess
 from datetime import date
+
+from .powershell import SAIDA_JSON, rodar
 
 ANOS_DRIVER_ANTIGO = 3
 # Só faz sentido cobrar idade destas classes. Chipset, por exemplo, usa datas antigas de propósito.
@@ -41,13 +42,6 @@ PROBLEMAS = {
     52: "Driver sem assinatura digital válida",
 }
 
-# Os scripts usam só aspas simples e devolvem JSON em ASCII (acentos viram \uXXXX),
-# assim o resultado não depende do idioma nem da codificação do console.
-_SAIDA_JSON = r"""
-$j = ConvertTo-Json -InputObject $r -Depth 4 -Compress
-[regex]::Replace($j, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
-"""
-
 SCRIPT_INSTALADOS = r"""
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $drv = @{}
@@ -65,24 +59,12 @@ $lista = foreach ($e in Get-CimInstance Win32_PnPEntity) {
     versao = [string]$d.DriverVersion
     data = $data
     codigo = [int]$e.ConfigManagerErrorCode
+    instancia = [string]$e.DeviceID
     ids = ((@($e.HardwareID) + @($e.CompatibleID)) -join '|')
   }
 }
 $r = @{ itens = @($lista) }
-""" + _SAIDA_JSON
-
-SCRIPT_PLACA = r"""
-$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-$b = Get-CimInstance Win32_BIOS; $p = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
-$c = Get-CimInstance Win32_ComputerSystem
-$data = ''
-if ($b.ReleaseDate) { $data = $b.ReleaseDate.ToUniversalTime().ToString('yyyy-MM-dd') }
-$r = @{ itens = @(@{
-  versao = [string]$b.SMBIOSBIOSVersion; data = $data; fabricante = [string]$b.Manufacturer
-  placa = ([string]$p.Manufacturer + ' ' + [string]$p.Product).Trim()
-  modelo = ([string]$c.Manufacturer + ' ' + [string]$c.Model).Trim()
-}) }
-""" + _SAIDA_JSON
+""" + SAIDA_JSON
 
 SCRIPT_WINDOWS_UPDATE = r"""
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
@@ -102,21 +84,7 @@ $lista = foreach ($u in $res.Updates) {
   }
 }
 $r = @{ itens = @($lista) }
-""" + _SAIDA_JSON
-
-
-def _powershell(script, limite_segundos):
-    """Roda um script no PowerShell e devolve a lista 'itens' do JSON."""
-    processo = subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-        capture_output=True, stdin=subprocess.DEVNULL, timeout=limite_segundos,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
-    if processo.returncode != 0:
-        erro = processo.stderr.decode("utf-8", "replace").strip()
-        raise RuntimeError(erro.splitlines()[0] if erro else "o PowerShell falhou")
-    itens = json.loads(processo.stdout.decode("ascii", "replace"))["itens"]
-    return [i for i in itens or [] if i]
+""" + SAIDA_JSON
 
 
 def versao_do_titulo(titulo):
@@ -220,38 +188,60 @@ def classificar(instalados, ofertas, hoje=None, bios=None):
     return sorted(lista, key=lambda d: (ORDEM[d["situacao"]], d["dispositivo"].lower()))
 
 
-def coletar_drivers(consultar_internet=True):
-    """Devolve {'verificacao', 'mensagem', 'lista'}.
+ERROS = (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired)
 
-    'verificacao' diz se deu para consultar o Windows Update: ok, falhou, pulada
-    ou indisponivel. Sem isso, o relatório poderia dizer "tudo em dia" sem ter olhado.
-    """
+
+def ler_instalados(maquina):
+    """Parte rápida: os drivers instalados. Devolve (resultado, instalados)."""
     if platform.system() != "Windows":
         return {"verificacao": "indisponivel", "lista": [],
-                "mensagem": "A verificação de drivers só funciona no Windows."}
+                "mensagem": "A verificação de drivers só funciona no Windows."}, None
     try:
-        instalados = _powershell(SCRIPT_INSTALADOS, 120)
-    except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as erro:
+        instalados = rodar(SCRIPT_INSTALADOS, 120)
+    except ERROS as erro:
         return {"verificacao": "falhou", "lista": [],
-                "mensagem": f"Não foi possível ler os drivers instalados: {_motivo(erro)}"}
+                "mensagem": f"Não foi possível ler os drivers instalados: {_motivo(erro)}"}, None
+    return {
+        "verificacao": "consultando", "mensagem": "Consultando o Windows Update. Esta tela se atualiza sozinha.",
+        "placa": maquina["placa"], "ofertas": [], "portateis": portateis(instalados),
+        "lista": classificar(instalados, [], bios=maquina["bios"]),
+    }, instalados
 
+
+def consultar_windows_update(resultado, instalados, maquina):
+    """Parte demorada: pergunta ao Windows Update se há driver mais novo."""
     try:
-        bios = _powershell(SCRIPT_PLACA, 60)[0]
-    except (OSError, RuntimeError, ValueError, LookupError, subprocess.TimeoutExpired):
-        bios = {}  # só deixa de mostrar o modelo da placa-mãe
+        ofertas = rodar(SCRIPT_WINDOWS_UPDATE, 300)
+    except ERROS as erro:
+        return dict(resultado, verificacao="falhou",
+                    mensagem=f"Não foi possível consultar o Windows Update: {_motivo(erro)}")
+    return dict(resultado, verificacao="ok", mensagem="", ofertas=ofertas,
+                lista=classificar(instalados, ofertas, bios=maquina["bios"]))
 
-    ofertas, verificacao, mensagem = [], "ok", ""
+
+def coletar_drivers(maquina, consultar_internet=True):
+    """Devolve {'verificacao', 'mensagem', 'lista', ...}.
+
+    'verificacao' diz se deu para consultar o Windows Update: ok, consultando, falhou, pulada
+    ou indisponivel. Sem isso, o relatório poderia dizer "tudo em dia" sem ter olhado.
+    """
+    resultado, instalados = ler_instalados(maquina)
+    if instalados is None:
+        return resultado
     if not consultar_internet:
-        verificacao, mensagem = "pulada", "O Windows Update não foi consultado (opção --sem-internet)."
-    else:
-        try:
-            ofertas = _powershell(SCRIPT_WINDOWS_UPDATE, 300)
-        except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as erro:
-            verificacao = "falhou"
-            mensagem = f"Não foi possível consultar o Windows Update: {_motivo(erro)}"
-    return {"verificacao": verificacao, "mensagem": mensagem,
-            "placa": bios.get("placa", ""), "modelo": bios.get("modelo", ""),
-            "ofertas": ofertas, "lista": classificar(instalados, ofertas, bios=bios)}
+        return dict(resultado, verificacao="pulada", mensagem="O Windows Update não foi consultado.")
+    return consultar_windows_update(resultado, instalados, maquina)
+
+
+def portateis(instalados):
+    """Celulares e tablets ligados por cabo USB (pendrives usam outro código e ficam de fora)."""
+    achados = {}
+    for item in instalados:
+        instancia = item.get("instancia", "")
+        if item["classe"].upper() == "WPD" and instancia.upper().startswith("USB\\") and item["nome"]:
+            fim = instancia.split("\\")[-1]  # com & no meio é um código inventado pelo Windows, não a série
+            achados[item["nome"]] = {"modelo": item["nome"], "serie": "" if "&" in fim else fim}
+    return list(achados.values())
 
 
 def _motivo(erro):

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import NOVIDADES, __version__
 from .drivers import contar
-from .visual import ESTILO, LOGO, SCRIPT, SCRIPT_BOTOES, SCRIPT_MODO, icone
+from .visual import ESTILO, FAVICON, LOGO, SCRIPT, SCRIPT_APP, SCRIPT_BOTOES, SCRIPT_MODO, SCRIPT_PROGRAMA, icone
 
 # Colunas do CSV: uma linha por máquina, para abrir no Excel e comparar várias.
 COLUNAS_CSV = [
@@ -147,13 +147,16 @@ def _painel(inv):
         itens = ["<li><span class='ponto ok'></span>Tudo certo nesta máquina.</li>"]
 
     ips = ", ".join(f"{p['ip']} ({p['placa']})" for p in inv["rede"]) or "sem rede"
+    maquina = inv["maquina"]
     ficha = [
+        ("Hostname", s["maquina"]), ("Modelo", f"{maquina['fabricante']} {maquina['modelo']}"),
+        ("Tipo", maquina["tipo"]), ("Nº de série", maquina["serie"] or "não informado"),
         ("Sistema", f"{s['sistema']} {s['versao']}"), ("Build", s["build"]),
-        ("Processador", h["processador"]), ("Núcleos", f"{h['nucleos_logicos']} lógicos"),
+        ("Processador", maquina["processador"] or h["processador"]), ("Núcleos", f"{h['nucleos_logicos']} lógicos"),
         ("Usuário", s["usuario"]), ("Rede", ips), ("Ligado desde", s["ligado_desde"]),
     ]
     if drivers.get("placa"):
-        ficha.insert(2, ("Placa-mãe", drivers["placa"]))
+        ficha.insert(6, ("Placa-mãe", drivers["placa"]))
     ficha_html = "".join(f"<dt>{_e(a)}</dt><dd>{_e(b)}</dd>" for a, b in ficha)
     atualizar = total["com_atualizacao"] if conferido else "?"
     com_erro = total["problema"] if drivers["lista"] else "?"
@@ -238,7 +241,10 @@ def _drivers(inv):
     total = contar(drivers)
     conferido = drivers["verificacao"] == "ok"
     partes = [_topo("Drivers", "Comparação dos drivers instalados com o que o Windows Update oferece para esta máquina.")]
-    if not conferido:
+    if drivers["verificacao"] == "consultando":
+        partes.append(f"<div class='aviso' id='consultando'>{icone('atualizar')}<span>Consultando o Windows Update, o que pode levar "
+                      "alguns minutos. Você já pode usar o programa: esta tela se atualiza sozinha.</span></div>")
+    elif not conferido:
         partes.append(f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(drivers['mensagem'])}"
                       + (" Por isso, os drivers abaixo podem ter atualização que não aparece aqui." if drivers["lista"] else "")
                       + "</span></div>")
@@ -321,41 +327,55 @@ e os drivers pendentes. Nome do computador, usuário e IP não vão.</p></div>
 <div class="botoes"><button class="btn claro" data-fechar>Fechar</button><button class="btn" id="enviar">Continuar no GitHub</button></div></dialog>{novidades}"""
 
 
-def gerar_html(inv):
-    """Devolve o relatório em HTML como texto."""
-    maquina = _e(inv["sistema"]["maquina"])
-    total = contar(inv["drivers"])
-    pendentes = total["problema"] + total["desatualizado"]
-    vistas = [("painel", "Painel", _painel(inv)), ("drivers", "Drivers", _drivers(inv)),
-              ("discos", "Discos", _discos(inv)), ("programas", "Programas", _programas(inv))]
-    abas = "".join(
-        f"<button class='aba' role='tab' data-vista='{v}' aria-controls='v-{v}' aria-label='{nome}' title='{nome}'>{icone(v)}<span>{nome}</span>"
-        + (f"<b>{pendentes}</b>" if v == "drivers" and pendentes else "") + "</button>"
-        for v, nome, _ in vistas)
-    secoes = "".join(f"<div class='vista' role='tabpanel' id='v-{v}'>{corpo}</div>" for v, _, corpo in vistas)
+def moldura(titulo, meio, corpo, scripts, config=None, acoes=""):
+    """Página completa: barra do topo, cores escolhidas e os scripts."""
+    config = config or {"cor": "padrao", "modo": ""}
+    codigo = "".join(f"<script>{s}</script>\n" for s in scripts)
     return f"""<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-cor="{_e(config['cor'])}" data-modo="{_e(config['modo'])}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Inventário de {maquina}</title>
+<title>{_e(titulo)}</title>
+<link rel="icon" href="{FAVICON}">
 <script>{SCRIPT_MODO}</script>
 <style>{ESTILO}</style>
 </head>
 <body>
 <header class="nav"><div class="marca">{LOGO}<div><strong>Inventário</strong><span>de máquinas</span></div></div>
-<div class="abas" role="tablist">{abas}</div>
-<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
-<button class="acao" id="b-atualizar" title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
-<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></div></header>
-<main>{secoes}</main>
-{_janelas(inv)}
-<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>
-<script>{SCRIPT}</script>
-<script>{SCRIPT_BOTOES}</script>
-</body>
+{meio}{acoes}</header>
+<main>{corpo}</main>
+{codigo}</body>
 </html>
 """
+
+
+def gerar_html(inv, programa=None):
+    """Devolve o relatório em HTML como texto.
+
+    'programa' só existe quando a página é aberta pelo programa: traz a configuração
+    e os ativos, e liga as abas Ativos e Ajustes. O arquivo salvo não tem essas abas.
+    """
+    maquina = inv["sistema"]["maquina"]
+    total = contar(inv["drivers"])
+    pendentes = total["problema"] + total["desatualizado"]
+    vistas = [("painel", "Painel", _painel(inv)), ("drivers", "Drivers", _drivers(inv)),
+              ("discos", "Discos", _discos(inv)), ("programas", "Programas", _programas(inv))]
+    if programa:
+        from .telas import ajustes, ativos
+        vistas += [("ativos", "Ativos", ativos(programa, inv)), ("ajustes", "Ajustes", ajustes(programa))]
+    abas = "".join(
+        f"<button class='aba' role='tab' data-vista='{v}' aria-controls='v-{v}' aria-label='{nome}' title='{nome}'>{icone(v)}<span>{nome}</span>"
+        + (f"<b>{pendentes}</b>" if v == "drivers" and pendentes else "") + "</button>"
+        for v, nome, _ in vistas)
+    secoes = "".join(f"<div class='vista' role='tabpanel' id='v-{v}'>{corpo}</div>" for v, _, corpo in vistas)
+    acoes = f"""<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
+<button class="acao" id="b-atualizar" title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
+<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></div>"""
+    rodape = f"{_janelas(inv)}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
+    scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_APP] * bool(programa)
+    return moldura(f"Inventário de {maquina}", f'<div class="abas" role="tablist">{abas}</div>', secoes, scripts,
+                   programa and programa["config"], acoes).replace("</main>\n", f"</main>\n{rodape}\n", 1)
 
 
 def salvar_html(inv, caminho):

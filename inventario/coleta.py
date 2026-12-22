@@ -12,6 +12,7 @@ from datetime import datetime
 import psutil
 
 from .drivers import coletar_drivers
+from .maquina import coletar_maquina
 
 GB = 1024 ** 3
 
@@ -117,14 +118,21 @@ def _ler_valor(winreg, chave, nome):
         return ""
 
 
+def coletar_basico(avisar=lambda etapa: None):
+    """Tudo, menos os drivers. 'avisar' recebe o nome de cada etapa, para a tela de abertura."""
+    inv = {"coletado_em": datetime.now().strftime("%d/%m/%Y %H:%M")}
+    for parte, etapa, coletar in (
+        ("sistema", "Lendo o sistema", coletar_sistema), ("maquina", "Identificando o modelo da máquina", coletar_maquina),
+        ("hardware", "Lendo processador e memória", coletar_hardware), ("discos", "Medindo os discos", coletar_discos),
+        ("rede", "Lendo a rede", coletar_rede), ("programas", "Listando os programas", coletar_programas),
+    ):
+        avisar(etapa)
+        inv[parte] = coletar()
+    return inv
+
+
 def coletar_tudo(consultar_internet=True):
     """Junta tudo num único dicionário."""
-    return {
-        "coletado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
-        "sistema": coletar_sistema(),
-        "hardware": coletar_hardware(),
-        "discos": coletar_discos(),
-        "rede": coletar_rede(),
-        "programas": coletar_programas(),
-        "drivers": coletar_drivers(consultar_internet),
-    }
+    inv = coletar_basico()
+    inv["drivers"] = coletar_drivers(inv["maquina"], consultar_internet)
+    return inv

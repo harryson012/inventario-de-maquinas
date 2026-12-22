@@ -1,0 +1,161 @@
+import base64
+import copy
+import io
+import json
+import time
+import urllib.request
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from inventario import ativos, config
+from inventario.maquina import interpretar
+from inventario.servidor import Servidor
+from tests.test_botoes import post
+from tests.test_relatorio import INVENTARIO_FALSO
+
+
+def pc(nome, serie, modelo="OptiPlex 3080", usuario="ana"):
+    inv = copy.deepcopy(INVENTARIO_FALSO)
+    inv["sistema"].update(maquina=nome, usuario=usuario)
+    inv["maquina"].update(serie=serie, modelo=modelo, uuid="")
+    return inv
+
+
+def importar(texto, nome="lista.csv"):
+    return ativos.importar(nome, base64.b64encode(texto.encode()).decode())
+
+
+def test_identifica_modelos_de_verdade():
+    dell = interpretar({"fabricante": "Dell Inc.", "modelo": "Latitude 5420", "serie": "7XK2P93", "chassi": 10})
+    assert (dell["tipo"], dell["fabricante"], dell["modelo"]) == ("Notebook", "Dell", "Latitude 5420")
+    lenovo = interpretar({"fabricante": "LENOVO", "modelo": "20W1S0AB00", "nome_comercial": "ThinkPad T14 Gen 2i", "chassi": 10})
+    assert lenovo["modelo"] == "ThinkPad T14 Gen 2i (20W1S0AB00)"
+    montado = interpretar({"fabricante": "System manufacturer", "modelo": "System Product Name", "serie": "To be filled by O.E.M.",
+                           "placa_fabricante": "ASUSTeK COMPUTER INC.", "placa_modelo": "PRIME B660M-A", "chassi": 3})
+    assert (montado["tipo"], montado["fabricante"], montado["modelo"], montado["serie"]) == (
+        "Desktop", "Montado", "Placa ASUS PRIME B660M-A", "")
+    assert interpretar({"fabricante": "Microsoft Corporation", "modelo": "Virtual Machine", "chassi": 3})["tipo"] == "Máquina virtual"
+    assert interpretar({"fabricante": "HP", "modelo": "X", "serie": "0000000"})["serie"] == ""
+
+
+def test_contagem_certa_por_modelo():
+    for nome, serie in (("PC-01", "AAA1"), ("PC-02", "AAA2"), ("PC-02-NOVO", "AAA2")):  # o PC-02 foi formatado e renomeado
+        ativos.registrar_este_computador(pc(nome, serie))
+    ativos.registrar_este_computador(pc("NOTE-01", "BBB1", "Latitude 5420"))
+    ativos.salvar_ativo({"tipo": "Celular", "fabricante": "SAMSUNG ELECTRONICS", "modelo": "Galaxy A15", "quantidade": "5"})
+    ativos.salvar_ativo({"tipo": "Celular", "fabricante": "samsung", "modelo": "Samsung galaxy a15", "serie": "3500 1", "quantidade": 9})
+    total = ativos.contagem(ativos.ler_todos())
+    assert total["total"] == 9
+    assert [(m["modelo"], m["quantidade"]) for m in total["modelos"]] == [
+        ("OptiPlex 3080", 2), ("Latitude 5420", 1), ("Galaxy A15", 6)]
+    assert "PC-02-NOVO" in [a["nome"] for a in ativos.ler_todos()]
+
+
+def test_nova_coleta_nao_apaga_o_que_a_pessoa_preencheu():
+    ativos.registrar_este_computador(pc("PC-01", "AAA1"))
+    a = ativos.ler_todos()[0]
+    ativos.salvar_ativo(dict(a, setor="Financeiro", patrimonio="0042", responsavel="Maria", tipo="Servidor", modelo="Mudado à mão"))
+    ativos.registrar_este_computador(pc("PC-01", "AAA1", usuario="outro"))
+    a = ativos.ler_todos()[0]
+    assert (a["setor"], a["patrimonio"], a["responsavel"], a["tipo"], a["modelo"]) == (
+        "Financeiro", "0042", "Maria", "Servidor", "OptiPlex 3080")
+
+
+def test_serie_repetida_e_recusada_e_baixa_sai_da_contagem():
+    ativos.salvar_ativo({"tipo": "Tablet", "modelo": "Tab A9", "serie": "R9-1"})
+    with pytest.raises(ValueError):
+        ativos.salvar_ativo({"tipo": "Tablet", "modelo": "Tab A9", "serie": "r91"})
+    codigo = ativos.ler_todos()[0]["id"]
+    ativos.dar_baixa(codigo)
+    assert ativos.contagem(ativos.ler_todos())["total"] == 0
+    ativos.dar_baixa(codigo, False)
+    assert ativos.contagem(ativos.ler_todos())["total"] == 1
+
+
+def test_codigo_nao_sai_da_pasta():
+    for ruim in ("../config", "pc-..", "", "m-zz/../../x"):
+        with pytest.raises(ValueError):
+            ativos.dar_baixa(ruim)
+
+
+def test_importar_duas_vezes_nao_duplica():
+    texto = ("Tipo;Marca;Modelo;IMEI;Usuário;Setor\nSmartphone;Motorola;Moto G84;351111;João;Vendas\n"
+             "Celular;Motorola;Moto G84;;;Estoque\nCelular;Motorola;Moto G84;;;Estoque\nTablet;Apple;;;;\n")
+    assert importar(texto) == {"importados": 2, "ignoradas": 1}
+    importar(texto)
+    total = ativos.contagem(ativos.ler_todos())
+    assert total["modelos"] == [{"tipo": "Celular", "fabricante": "Motorola", "modelo": "Moto G84", "quantidade": 3}]
+    with pytest.raises(ValueError):
+        importar("nome,serie\na,b\n")
+
+
+def test_importar_excel_com_imei_numerico():
+    livro = Workbook()
+    livro.active.append(["Tipo", "Fabricante", "Modelo", "IMEI"])
+    livro.active.append(["Celular", "Apple", "iPhone 13", 356789012345678])
+    saida = io.BytesIO()
+    livro.save(saida)
+    ativos.importar("a.xlsx", base64.b64encode(saida.getvalue()).decode())
+    assert ativos.ler_todos()[0]["serie"] == "356789012345678"
+
+
+def test_planilha_traz_a_contagem_e_nao_executa_formula():
+    ativos.salvar_ativo({"tipo": "Celular", "fabricante": "X", "modelo": "=1+1", "quantidade": 3})
+    livro = load_workbook(io.BytesIO(ativos.planilha(ativos.ler_todos())))
+    assert livro.sheetnames == ["Por modelo", "Por tipo", "Ativos"]
+    folha = livro["Por modelo"]
+    assert [c.value for c in folha[2]] == ["Celular", "X", "=1+1", 3] and folha["C2"].data_type == "s"
+    assert folha["D3"].value == "=SUM(D2:D2)"
+    ativos.planilha([])
+
+
+def test_pasta_da_equipe_junta_computadores(tmp_path, monkeypatch):
+    equipe = tmp_path / "equipe"
+    equipe.mkdir()
+    for n in range(3):
+        monkeypatch.setenv("INVENTARIO_DADOS", str(tmp_path / f"pc{n}"))
+        ativos.registrar_este_computador(pc(f"PC-{n}", f"S{n}X"))  # antes de configurar
+        ativos.escolher_pasta(str(equipe))
+    assert ativos.contagem(ativos.ler_todos())["total"] == 3
+    with pytest.raises(ValueError):
+        ativos.escolher_pasta(str(tmp_path / "nao-existe"))
+    (equipe / "ativos").rename(equipe / "x")
+    equipe.rename(tmp_path / "sumiu")
+    with pytest.raises(RuntimeError):
+        ativos.ler_todos()
+
+
+def test_paginas_do_programa(monkeypatch):
+    s = Servidor(perguntar_instalar=False)
+    monkeypatch.setattr("inventario.instalar.exe_instalado", lambda: config.pasta_dados() / "nao-tem.exe")
+    url = s.iniciar()
+    ler = lambda rota="": urllib.request.urlopen(url + rota).read()
+    assert "Montando o inventário" in ler().decode()
+    s.coletar()
+    for _ in range(100):
+        if post(url + "coleta")["fase"] == "pronto":
+            break
+        time.sleep(0.05)
+    pagina = ler().decode()
+    assert "id='v-ativos'" in pagina and "id='v-ajustes'" in pagina
+    post(url + "config", {"cor": "azul", "modo": "escuro", "pasta_equipe": "/x"})
+    assert config.carregar() == {"cor": "azul", "modo": "escuro", "pasta_equipe": ""}
+    assert 'data-cor="azul" data-modo="escuro"' in ler().decode()
+    post(url + "ativo", {"tipo": "Celular", "modelo": "<b>x</b>"})
+    assert "<b>x</b>" not in ler().decode()
+    assert ler("ativos.xlsx")[:2] == b"PK"
+    s.perguntar_instalar = True
+    assert "Instalar no computador" in ler().decode()
+
+
+def test_fecha_quando_a_janela_fecha(monkeypatch):
+    monkeypatch.setattr("inventario.servidor.ESPERA_FECHAR", 1)
+    s = Servidor(INVENTARIO_FALSO)
+    conexao = urllib.request.urlopen(s.iniciar() + "vivo")
+    conexao.readline()
+    assert s.janelas == 1
+    conexao.close()
+    inicio = time.monotonic()
+    s.esperar_fechar()
+    assert time.monotonic() - inicio < 10

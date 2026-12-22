@@ -1,0 +1,314 @@
+"""Lista de ativos: computadores, tablets e celulares, com a contagem por modelo.
+
+Cada ativo é um arquivo .json numa pasta. Se for uma pasta compartilhada, cada
+computador grava só o seu arquivo, e todos veem a lista inteira. O número de série
+evita contar o mesmo aparelho duas vezes.
+"""
+
+import base64
+import csv
+import hashlib
+import io
+import re
+import uuid
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+from .config import carregar, gravar_json, ler_json, pasta_dados
+from .maquina import TIPOS, nome_fabricante, util
+
+MARCA_EQUIPE = "inventario-equipe.json"  # numa pasta com este arquivo, o programa já sabe que ela é a da equipe
+TEXTOS = ("nome", "fabricante", "modelo", "serie", "responsavel", "setor", "patrimonio")
+DO_USUARIO = ("responsavel", "setor", "patrimonio")  # a coleta automática nunca apaga estes
+DIAS_SEM_CONTATO = 30
+
+
+def pasta():
+    """Pasta dos ativos: a da equipe, se foi escolhida, ou a deste computador."""
+    equipe = carregar()["pasta_equipe"]
+    destino = (Path(equipe) if equipe else pasta_dados()) / "ativos"
+    if equipe and not Path(equipe).is_dir():
+        raise RuntimeError(f"A pasta da equipe não está acessível: {equipe}")
+    destino.mkdir(exist_ok=True)
+    return destino
+
+
+def _agora():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _codigo(prefixo, *partes):
+    return prefixo + hashlib.sha256("|".join(partes).lower().encode()).hexdigest()[:20]
+
+
+def _limpar(dados):
+    """Só os campos conhecidos, com tamanho limitado e nomes padronizados."""
+    ativo = {k: " ".join(str(dados.get(k) or "").split())[:120] for k in TEXTOS}
+    ativo["fabricante"] = nome_fabricante(ativo["fabricante"])
+    ativo["serie"] = util(ativo["serie"])
+    ativo["tipo"] = dados.get("tipo") if dados.get("tipo") in TIPOS else "Outro"
+    try:
+        quantidade = int(float(str(dados.get("quantidade") or 1).replace(",", ".")))
+    except (ValueError, OverflowError):
+        quantidade = 1
+    # Com número de série só pode ser um aparelho.
+    ativo["quantidade"] = 1 if ativo["serie"] else max(1, min(quantidade, 100000))
+    return ativo
+
+
+def _chave_serie(ativo):
+    return re.sub(r"[\s-]", "", str(ativo.get("serie") or "")).lower()
+
+
+# ---------- ler e gravar ----------
+
+def ler_todos():
+    """Todos os ativos da pasta, sem repetir aparelho com o mesmo número de série."""
+    unicos = {}
+    for arquivo in sorted(pasta().glob("*.json")):
+        bruto = ler_json(arquivo)
+        if not bruto.get("modelo"):
+            continue
+        ativo = _limpar(bruto)
+        ativo.update(id=arquivo.stem, origem="automatico" if bruto.get("origem") == "automatico" else "manual",
+                     atualizado=str(bruto.get("atualizado") or ""), baixado=bool(bruto.get("baixado")),
+                     detalhes=str(bruto.get("detalhes") or "")[:200])
+        chave = _chave_serie(ativo) or ativo["id"]
+        outro = unicos.get(chave)
+        if outro:
+            # O coletado no próprio computador vale mais; o outro completa o que faltar.
+            melhor, resto = sorted((ativo, outro), key=lambda a: (a["origem"] != "automatico", a["baixado"]))
+            ativo = dict(melhor, **{k: melhor[k] or resto[k] for k in TEXTOS})
+        unicos[chave] = ativo
+    return sorted(unicos.values(), key=lambda a: (TIPOS.index(a["tipo"]), a["fabricante"].lower(),
+                                                  a["modelo"].lower(), a["nome"].lower()))
+
+
+def registrar_este_computador(inv):
+    """Grava ou atualiza o arquivo deste computador. O nome é sempre o hostname."""
+    maquina, sistema, hardware = inv["maquina"], inv["sistema"], inv["hardware"]
+    identidade = maquina["serie"] or maquina["uuid"] or sistema["maquina"]
+    arquivo = pasta() / (_codigo("pc-", identidade) + ".json")
+    antes = ler_json(arquivo)
+    ativo = _limpar(dict(maquina, nome=sistema["maquina"], responsavel=sistema["usuario"]))
+    for campo in DO_USUARIO:
+        ativo[campo] = antes.get(campo) or ativo[campo]
+    if antes.get("tipo_corrigido"):
+        ativo.update(tipo=antes["tipo"], tipo_corrigido=True)
+    ativo.update(
+        origem="automatico", atualizado=_agora(), baixado=False,
+        detalhes=f"{sistema['sistema']} {sistema['versao']}, {maquina['processador'] or hardware['processador']}, "
+                 f"{hardware['memoria_total_gb']:g} GB")
+    gravar_json(arquivo, ativo)
+    return ativo
+
+
+def _arquivo_existente(codigo):
+    if not re.fullmatch(r"[a-z]{1,3}-[0-9a-f]{8,40}", str(codigo)):
+        raise ValueError("ativo inválido")
+    arquivo = pasta() / f"{codigo}.json"
+    if not arquivo.is_file():
+        raise ValueError("este ativo não existe mais")
+    return arquivo
+
+
+def salvar_ativo(dados):
+    """Cadastra um ativo ou muda um que já existe."""
+    ativo = _limpar(dados)
+    if not ativo["modelo"]:
+        raise ValueError("preencha o modelo")
+    codigo = dados.get("id")
+    if codigo:
+        arquivo = _arquivo_existente(codigo)
+        antes = ler_json(arquivo)
+        if antes.get("origem") == "automatico":
+            # O modelo, a série e o nome vêm do próprio computador; aqui só muda o que é da empresa.
+            novo = dict(antes, **{k: ativo[k] for k in DO_USUARIO})
+            if ativo["tipo"] != antes.get("tipo"):
+                novo.update(tipo=ativo["tipo"], tipo_corrigido=True)
+            return gravar_json(arquivo, novo)
+        ativo = dict(antes, **ativo)
+    else:
+        arquivo = pasta() / f"m-{uuid.uuid4().hex}.json"
+    if _chave_serie(ativo):
+        for outro in ler_todos():
+            if _chave_serie(outro) == _chave_serie(ativo) and outro["id"] != arquivo.stem:
+                raise ValueError(f"já existe um ativo com esse número de série: {outro['modelo']} {outro['nome']}".strip())
+    ativo.update(origem="manual", atualizado=_agora(), baixado=bool(ativo.get("baixado")))
+    gravar_json(arquivo, ativo)
+
+
+def dar_baixa(codigo, baixado=True):
+    """Tira da contagem sem apagar o histórico."""
+    arquivo = _arquivo_existente(codigo)
+    gravar_json(arquivo, dict(ler_json(arquivo), baixado=bool(baixado)))
+
+
+# ---------- contagem ----------
+
+def contagem(ativos):
+    """{'total', 'tipos': {tipo: n}, 'modelos': [{tipo, fabricante, modelo, quantidade}]}, sem os baixados."""
+    tipos, modelos, nomes = Counter(), Counter(), {}
+    for a in ativos:
+        if a["baixado"]:
+            continue
+        modelo = a["modelo"]
+        if a["fabricante"] and modelo.lower().startswith(a["fabricante"].lower() + " "):
+            modelo = modelo[len(a["fabricante"]) + 1:]  # 'Dell OptiPlex 3080' e 'OptiPlex 3080' são o mesmo
+        chave = (a["tipo"], a["fabricante"].lower(), modelo.lower())
+        nomes.setdefault(chave, (a["fabricante"], modelo))
+        tipos[a["tipo"]] += a["quantidade"]
+        modelos[chave] += a["quantidade"]
+    lista = [{"tipo": c[0], "fabricante": nomes[c][0], "modelo": nomes[c][1], "quantidade": n} for c, n in modelos.items()]
+    lista.sort(key=lambda m: (TIPOS.index(m["tipo"]), -m["quantidade"], m["fabricante"].lower(), m["modelo"].lower()))
+    return {"total": sum(tipos.values()), "tipos": {t: tipos[t] for t in TIPOS if tipos[t]}, "modelos": lista}
+
+
+def dias_sem_contato(ativo):
+    """Dias desde a última coleta de um computador, ou 0 se não se aplica."""
+    if ativo["origem"] != "automatico":
+        return 0
+    try:
+        return max(0, (datetime.now() - datetime.fromisoformat(ativo["atualizado"])).days)
+    except ValueError:
+        return 0
+
+
+# ---------- planilhas ----------
+
+COLUNAS = {
+    "tipo": ("tipo", "categoria", "equipamento"), "fabricante": ("fabricante", "marca"),
+    "modelo": ("modelo",), "serie": ("serie", "série", "n serie", "nº de série", "numero de serie", "número de série",
+                                      "nº de série ou imei", "imei", "serial", "service tag"),
+    "nome": ("nome", "hostname", "host"), "responsavel": ("responsavel", "responsável", "usuario", "usuário", "colaborador"),
+    "setor": ("setor", "departamento", "local", "localização"), "patrimonio": ("patrimonio", "patrimônio", "plaqueta"),
+    "quantidade": ("quantidade", "qtd", "qtde"),
+}
+SINONIMOS_TIPO = {
+    "smartphone": "Celular", "telefone": "Celular", "iphone": "Celular", "laptop": "Notebook", "computador": "Desktop",
+    "pc": "Desktop", "ipad": "Tablet", "server": "Servidor", "vm": "Máquina virtual",
+}
+
+
+def _tipo(texto):
+    limpo = str(texto or "").strip().lower()
+    return next((t for t in TIPOS if t.lower() == limpo), SINONIMOS_TIPO.get(limpo, "Outro"))
+
+
+def _linhas_da_planilha(nome, conteudo):
+    if nome.lower().endswith(".xlsx"):
+        from openpyxl import load_workbook
+        folha = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True).worksheets[0]
+        return [["" if c is None else (int(c) if isinstance(c, float) and c.is_integer() else c) for c in linha]
+                for linha in folha.iter_rows(values_only=True)]
+    try:
+        texto = conteudo.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        texto = conteudo.decode("cp1252", "replace")
+    primeira = texto.split("\n", 1)[0]
+    return list(csv.reader(io.StringIO(texto), delimiter=";" if primeira.count(";") >= primeira.count(",") else ","))
+
+
+def importar(nome, conteudo_base64):
+    """Importa uma planilha. Importar a mesma de novo atualiza, não duplica."""
+    linhas = [l for l in _linhas_da_planilha(nome, base64.b64decode(conteudo_base64)) if any(str(c).strip() for c in l)]
+    if not linhas:
+        raise ValueError("a planilha está vazia")
+    cabecalho = [str(c).strip().lower() for c in linhas[0]]
+    posicao = {campo: next((cabecalho.index(n) for n in nomes if n in cabecalho), None) for campo, nomes in COLUNAS.items()}
+    if posicao["modelo"] is None:
+        raise ValueError("a planilha precisa ter uma coluna chamada Modelo")
+
+    iguais, ignoradas = {}, 0
+    for linha in linhas[1:]:
+        dados = {campo: linha[p] for campo, p in posicao.items() if p is not None and p < len(linha)}
+        dados["tipo"] = _tipo(dados.get("tipo"))
+        ativo = _limpar(dados)
+        if not ativo["modelo"]:
+            ignoradas += 1
+            continue
+        chave = _chave_serie(ativo) or ativo["patrimonio"].lower() or "|".join(
+            ativo[k].lower() for k in ("tipo", "fabricante", "modelo", "nome", "responsavel", "setor"))
+        if chave in iguais and not (_chave_serie(ativo) or ativo["patrimonio"]):
+            iguais[chave]["quantidade"] += ativo["quantidade"]  # duas linhas iguais sem série são dois aparelhos
+        else:
+            iguais[chave] = ativo
+
+    existentes = {_chave_serie(a): a for a in ler_todos() if _chave_serie(a)}
+    for chave, ativo in iguais.items():
+        outro = existentes.get(_chave_serie(ativo))
+        if outro:
+            arquivo = _arquivo_existente(outro["id"])
+            antes = ler_json(arquivo)
+            campos = DO_USUARIO if outro["origem"] == "automatico" else TEXTOS + ("tipo",)
+            gravar_json(arquivo, dict(antes, **{k: ativo[k] for k in campos if ativo[k]}))
+        else:
+            gravar_json(pasta() / (_codigo("i-", chave) + ".json"),
+                        dict(ativo, origem="manual", atualizado=_agora(), baixado=False))
+    return {"importados": len(iguais), "ignoradas": ignoradas}
+
+
+def planilha(ativos):
+    """Relatório em Excel: contagem por modelo, por tipo e a lista completa."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    livro, total = Workbook(), contagem(ativos)
+
+    def folha(titulo, colunas, linhas, somar=False):
+        f = livro.create_sheet(titulo)
+        for n, linha in enumerate([colunas, *linhas], 1):
+            for m, valor in enumerate(linha, 1):
+                celula = f.cell(n, m, valor)
+                if isinstance(valor, str):
+                    celula.data_type = "s"  # texto que começa com = não vira fórmula
+        if somar:
+            fim, letra = len(linhas) + 1, get_column_letter(len(colunas))
+            f.cell(fim + 1, 1, "Total").font = Font(bold=True)
+            f.cell(fim + 1, len(colunas), f"=SUM({letra}2:{letra}{max(fim, 2)})").font = Font(bold=True)
+        for celula in f[1]:
+            celula.font, celula.fill = Font(bold=True), PatternFill("solid", fgColor="FFC928")
+        for m in range(1, len(colunas) + 1):
+            largura = max(len(str(l[m - 1])) for l in [colunas, *linhas])
+            f.column_dimensions[get_column_letter(m)].width = min(max(largura + 3, 12), 50)
+        f.freeze_panes = "A2"
+        f.auto_filter.ref = f"A1:{get_column_letter(len(colunas))}{len(linhas) + 1}"
+
+    livro.remove(livro.active)
+    folha("Por modelo", ["Tipo", "Fabricante", "Modelo", "Quantidade"],
+          [[m["tipo"], m["fabricante"], m["modelo"], m["quantidade"]] for m in total["modelos"]], somar=True)
+    folha("Por tipo", ["Tipo", "Quantidade"], [[t, n] for t, n in total["tipos"].items()], somar=True)
+    folha("Ativos", ["Nome", "Tipo", "Fabricante", "Modelo", "Número de série", "Quantidade", "Responsável", "Setor",
+                     "Patrimônio", "Situação", "Origem", "Última atualização", "Detalhes"],
+          [[a["nome"], a["tipo"], a["fabricante"], a["modelo"], a["serie"], a["quantidade"], a["responsavel"], a["setor"],
+            a["patrimonio"], "Baixado" if a["baixado"] else "Em uso",
+            "Coletado no computador" if a["origem"] == "automatico" else "Cadastrado",
+            a["atualizado"].replace("T", " "), a["detalhes"]] for a in ativos])
+    saida = io.BytesIO()
+    livro.save(saida)
+    return saida.getvalue()
+
+
+# ---------- pasta da equipe ----------
+
+def escolher_pasta(caminho):
+    """Passa a usar uma pasta compartilhada e leva para lá o que já estava neste computador."""
+    from . import config
+    caminho = str(caminho or "").strip().strip('"')
+    antiga = pasta_dados() / "ativos"
+    if caminho:
+        destino = Path(caminho)
+        if not destino.is_absolute() or not destino.is_dir():
+            raise ValueError("essa pasta não existe ou não está acessível")
+        try:
+            gravar_json(destino / MARCA_EQUIPE, {"programa": config.NOME})
+            (destino / "ativos").mkdir(exist_ok=True)
+            for arquivo in antiga.glob("*.json") if antiga.is_dir() else []:
+                novo = destino / "ativos" / arquivo.name
+                if not novo.exists():
+                    gravar_json(novo, ler_json(arquivo))
+        except OSError as erro:
+            raise ValueError("não tenho permissão para gravar nessa pasta") from erro
+    config.salvar(pasta_equipe=caminho)

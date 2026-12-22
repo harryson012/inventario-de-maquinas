@@ -9,7 +9,7 @@ on:
       versao:
         description: "Versão a publicar (ex.: v1.2.0)"
         required: true
-        default: "v1.3.0"
+        default: "v1.4.0"
   push:
     tags: ["v*"]
 
@@ -26,13 +26,13 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt pyinstaller
       - run: python -m pytest -v
-      - run: pyinstaller --onefile --name InventarioDeMaquinas executavel.py
+      - run: pyinstaller --onefile --noconsole --icon docs/icone.ico --name InventarioDeMaquinas executavel.py
       # Só publica se o .exe abrir e gerar os três relatórios.
       - name: Testar o .exe
         shell: pwsh
         run: |
-          ./dist/InventarioDeMaquinas.exe --saida saida
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process ./dist/InventarioDeMaquinas.exe -ArgumentList '--saida', 'saida' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
           if ((Get-ChildItem saida -Include *.json, *.csv, *.html -Recurse).Count -ne 3) { exit 1 }
       # Usa os botões de verdade: print, relatório e atualização a partir do GitHub.
       - name: Testar os botões

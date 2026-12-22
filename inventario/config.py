@@ -1,0 +1,57 @@
+"""Preferências do programa e a pasta onde ele guarda os dados."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+NOME = "Inventário de Máquinas"
+CORES = {"padrao": "Vermelho e amarelo", "roxo": "Roxo", "azul": "Azul", "verde": "Verde",
+         "vermelho": "Vermelho", "laranja": "Laranja", "rosa": "Rosa"}
+MODOS = {"": "Igual ao Windows", "claro": "Claro", "escuro": "Escuro"}
+PADRAO = {"cor": "padrao", "modo": "", "pasta_equipe": ""}
+
+
+def pasta_dados():
+    if os.environ.get("INVENTARIO_DADOS"):
+        pasta = Path(os.environ["INVENTARIO_DADOS"])
+    elif sys.platform == "win32":
+        pasta = Path(os.environ["LOCALAPPDATA"]) / "InventarioDeMaquinas"
+    else:
+        pasta = Path.home() / ".inventario-de-maquinas"
+    pasta.mkdir(parents=True, exist_ok=True)
+    return pasta
+
+
+def gravar_json(caminho, dados):
+    """Grava num arquivo provisório e troca, para ninguém ler um arquivo pela metade."""
+    caminho = Path(caminho)
+    provisorio = caminho.with_name(f"{caminho.name}.{os.getpid()}.tmp")
+    provisorio.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+    provisorio.replace(caminho)
+
+
+def ler_json(caminho):
+    """Conteúdo do arquivo, ou {} se ele não existe ou está estragado."""
+    try:
+        dados = json.loads(Path(caminho).read_text(encoding="utf-8-sig"))
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def carregar():
+    salvo = ler_json(pasta_dados() / "config.json")
+    config = {k: salvo[k] if isinstance(salvo.get(k), str) else v for k, v in PADRAO.items()}
+    if config["cor"] not in CORES:
+        config["cor"] = "padrao"
+    if config["modo"] not in MODOS:
+        config["modo"] = ""
+    return config
+
+
+def salvar(**mudancas):
+    config = carregar()
+    config.update({k: v for k, v in mudancas.items() if k in PADRAO})
+    gravar_json(pasta_dados() / "config.json", config)
+    return carregar()

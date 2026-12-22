@@ -89,24 +89,37 @@ def test_versao_do_titulo():
     assert versao_do_titulo("Driver sem numero") == ""
 
 
+MAQUINA = {"placa": "ASUS PRIME", "bios": {"versao": "", "data": "", "fabricante": ""}}
+
+
 def test_falha_do_windows_update_fica_registrada(monkeypatch):
     def falso(script, limite):
         if script is drivers.SCRIPT_WINDOWS_UPDATE:
             raise RuntimeError("sem conexão")
-        if script is drivers.SCRIPT_PLACA:
-            return []
         return [instalado("Vídeo", "A")]
     monkeypatch.setattr(drivers.platform, "system", lambda: "Windows")
-    monkeypatch.setattr(drivers, "_powershell", falso)
-    resultado = coletar_drivers()
+    monkeypatch.setattr(drivers, "rodar", falso)
+    resultado = coletar_drivers(MAQUINA)
     assert resultado["verificacao"] == "falhou"
     assert "sem conexão" in resultado["mensagem"]
     assert len(resultado["lista"]) == 1
 
 
+def test_celular_por_usb_e_reconhecido_e_pendrive_nao():
+    def wpd(nome, instancia):
+        return dict(instalado(nome, "x", classe="WPD"), instancia=instancia)
+    achados = drivers.portateis([
+        wpd("Galaxy A15", "USB\\VID_04E8&PID_6860\\R58N123ABC"), wpd("Apple iPhone", "USB\\VID_05AC&PID_12A8&MI_00\\6&1A2B&0&0000"),
+        wpd("KINGSTON", "SWD\\WPDBUSENUM\\_??_USBSTOR")])
+    assert achados == [{"modelo": "Galaxy A15", "serie": "R58N123ABC"}, {"modelo": "Apple iPhone", "serie": ""}]
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="lê os drivers de verdade, só no Windows")
-def test_le_drivers_de_verdade_no_windows():
-    itens = drivers._powershell(drivers.SCRIPT_INSTALADOS, 120)
+def test_le_drivers_e_modelo_de_verdade_no_windows():
+    from inventario.maquina import coletar_maquina
+    itens = drivers.rodar(drivers.SCRIPT_INSTALADOS, 120)
     assert len(itens) > 10
     assert any(i["versao"] and i["data"] for i in itens)
-    assert drivers._powershell(drivers.SCRIPT_PLACA, 60)[0]["versao"]
+    maquina = coletar_maquina()
+    print(maquina)
+    assert maquina["bios"]["versao"] and maquina["modelo"] != "Modelo não identificado"

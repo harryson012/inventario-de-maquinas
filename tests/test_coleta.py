@@ -8,7 +8,7 @@ def test_bytes_para_gb():
 
 def test_coletar_tudo_devolve_todas_as_partes():
     inv = coletar_tudo(consultar_internet=False)
-    for parte in ("sistema", "hardware", "discos", "rede", "programas", "drivers"):
+    for parte in ("sistema", "hardware", "discos", "rede", "programas", "drivers", "maquina"):
         assert parte in inv
     assert inv["sistema"]["maquina"]
     assert inv["hardware"]["memoria_total_gb"] > 0

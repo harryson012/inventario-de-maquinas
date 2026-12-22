@@ -10,6 +10,8 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 ![Aba de drivers](docs/drivers.png)
 
+![Aba de ativos](docs/ativos.png)
+
 ## O que ele coleta
 
 | Parte | Informações |
@@ -38,7 +40,15 @@ O programa só avisa, não instala nada. A consulta precisa de internet e pode l
 - **Atualizar:** procura a versão nova no GitHub, baixa, confere o arquivo, instala e reabre o programa.
 - **Enviar relatório:** tira um print do inventário (não da área de trabalho), copia e abre uma [issue](https://github.com/harryson012/inventario-de-maquinas/issues) já preenchida. É só colar o print com Ctrl+V e criar. O texto e o print saem sem nome do computador, usuário e IP, porque as issues são públicas.
 
-Os botões funcionam enquanto a janela do programa está aberta. Num relatório salvo, eles só explicam o que fazer.
+Num relatório salvo, os botões só explicam o que fazer.
+
+## Contagem de ativos
+
+A aba **Ativos** conta computadores, tablets e celulares por modelo e gera um relatório em Excel.
+
+- **Computadores:** em **Ajustes > Pasta da equipe**, escolha uma pasta que todos acessem. Cada computador com o programa grava ali o seu modelo, número de série e hostname. O botão **Preparar para os outros computadores** deixa o instalador nessa pasta, já configurado.
+- **Celulares e tablets:** o programa não roda neles. Cadastre à mão, importe uma planilha (.xlsx ou .csv com a coluna Modelo) ou ligue o aparelho por USB para ele aparecer na lista.
+- O número de série ou IMEI evita contar o mesmo aparelho duas vezes, mesmo que o computador mude de nome.
 
 ## Relatórios gerados
 
@@ -46,9 +56,9 @@ Os botões funcionam enquanto a janela do programa está aberta. Num relatório 
 - `inventario.csv`: uma linha por máquina. Rode em várias máquinas apontando para a mesma pasta e abra no Excel para comparar.
 - `NOME-DA-MAQUINA.html`: relatório com abas (Painel, Drivers, Discos e Programas), alertas, busca, filtros e modo claro ou escuro. Veja um [exemplo](exemplos/relatorio-exemplo.html).
 
-## Baixar o programa (Windows)
+## Instalar (Windows)
 
-Baixe o **InventarioDeMaquinas.exe** na [última versão](https://github.com/harryson012/inventario-de-maquinas/releases/latest) e dê dois cliques. Ele cria a pasta `relatorios` ao lado do programa e abre o relatório numa janela própria. Não precisa instalar o Python.
+Baixe o **InventarioDeMaquinas.exe** na [última versão](https://github.com/harryson012/inventario-de-maquinas/releases/latest), abra e clique em **Instalar**. Ele fica no Menu Iniciar, não precisa de administrador nem do Python, e pode ser removido em Configurações > Aplicativos. Também dá para só abrir, sem instalar.
 
 Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo** (acontece com programas novos sem assinatura digital paga).
 
@@ -92,6 +102,11 @@ inventario/
   coleta.py      lê as informações da máquina (psutil, platform, winreg)
   drivers.py     lê os drivers e consulta o Windows Update (PowerShell)
   relatorio.py   transforma o inventário em JSON, CSV e HTML e calcula os alertas
+  maquina.py     identifica fabricante, modelo, série e tipo do computador
+  ativos.py      lista de ativos, contagem por modelo e planilhas
+  telas.py       abertura, instalação, Ativos e Ajustes
+  instalar.py    instalação, atalhos, início com o Windows e remoção
+  config.py      preferências
   atualizar.py   procura e instala a versão nova do .exe
   enviar.py      print e relatório de problema
   servidor.py    liga os botões da página ao programa (só neste computador)

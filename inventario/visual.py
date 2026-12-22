@@ -7,7 +7,12 @@ bordas grossas, sombras sólidas, vermelho e amarelo.
 ESTILO = """
 :root { --tinta:#1b1d2e; --amarelo:#ffc928; --vermelho:#e8322a; --laranja:#ff8a00; --verde:#19b36b;
   --fundo:#fff7e3; --superficie:#fff; --superficie-2:#fff1cc; --texto:#1b1d2e; --texto-2:#34374f; --mudo:#6e6a7c;
+  --cor:#e8322a; --barra:#ffc928;
   --titulo:"Segoe UI Black","Segoe UI Variable Display","Arial Black",system-ui,sans-serif; }
+[data-amostra=padrao] { --cor:#e8322a; --barra:#ffc928; }
+html[data-cor=roxo], [data-amostra=roxo] { --cor:#6c4df6; --barra:#b9a9fb; } html[data-cor=azul], [data-amostra=azul] { --cor:#2563eb; --barra:#93b4f8; }
+html[data-cor=verde], [data-amostra=verde] { --cor:#15803d; --barra:#86d9a5; } html[data-cor=vermelho], [data-amostra=vermelho] { --cor:#dc2626; --barra:#f2a0a0; }
+html[data-cor=laranja], [data-amostra=laranja] { --cor:#c2410c; --barra:#f7b48c; } html[data-cor=rosa], [data-amostra=rosa] { --cor:#db2777; --barra:#f0a1c6; }
 html[data-modo=escuro] { --tinta:#05060c; --vermelho:#e23b32; --fundo:#1c1615; --superficie:#2a2120;
   --superficie-2:#382c2a; --texto:#f7f1e6; --texto-2:#e2d8cc; --mudo:#b5a89e; color-scheme:dark; }
 * { box-sizing:border-box; }
@@ -19,12 +24,12 @@ button,input { font:inherit; color:inherit; } button { cursor:pointer; }
 .ic { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
 
 .nav { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:18px; padding:12px 26px 14px;
-  background:var(--amarelo); color:#1b1d2e; border-bottom:3px solid var(--tinta); }
+  background:var(--barra); color:#1b1d2e; border-bottom:3px solid var(--tinta); }
 .marca { display:flex; align-items:center; gap:10px; }
 .marca strong { display:block; font:900 20px/1.1 var(--titulo); text-transform:uppercase; letter-spacing:-.02em; }
-.marca span { color:#4e4733; font-weight:600; font-size:12.5px; }
+.marca span { color:#34303a; font-weight:600; font-size:12.5px; }
 .bloco { width:54px; height:46px; overflow:visible; }
-.bloco rect { fill:#e8322a; stroke:#1b1d2e; stroke-width:2.5; }
+.bloco rect { fill:var(--cor); stroke:#1b1d2e; stroke-width:2.5; }
 .bloco text { font:900 17px "Segoe UI Black","Arial Black",sans-serif; fill:#fff; }
 .abas { display:flex; gap:8px; margin:0 auto; }
 .aba { display:flex; align-items:center; gap:8px; padding:8px 15px; border-radius:12px; border:2.5px solid transparent;
@@ -35,7 +40,7 @@ button,input { font:inherit; color:inherit; } button { cursor:pointer; }
 .acoes { display:flex; gap:10px; }
 .acao { display:flex; align-items:center; gap:8px; height:40px; padding:0 14px; border:2.5px solid #1b1d2e; border-radius:12px; background:#fff;
   font-weight:800; white-space:nowrap; }
-.acao.nova { background:#e8322a; color:#fff; box-shadow:3px 3px 0 #1b1d2e; }
+.acao.nova { background:var(--cor); color:#fff; box-shadow:3px 3px 0 #1b1d2e; }
 .modo { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; border:2.5px solid #1b1d2e; background:#fff; }
 
 main { max-width:1320px; margin:0 auto; padding:28px 36px 20px; }
@@ -46,19 +51,19 @@ main { max-width:1320px; margin:0 auto; padding:28px 36px 20px; }
 .cartao h3 { font-size:14px; letter-spacing:.02em; margin-bottom:14px; }
 
 .destaque { position:relative; display:flex; align-items:center; justify-content:space-between; gap:28px; padding:32px 36px;
-  background:var(--vermelho); color:#fff; border:3px solid var(--tinta); border-radius:14px; box-shadow:6px 6px 0 var(--tinta); }
+  background:var(--cor); color:#fff; border:3px solid var(--tinta); border-radius:14px; box-shadow:6px 6px 0 var(--tinta); }
 .destaque .sobre { font-weight:700; font-size:13px; }
 .destaque h1 { font-size:clamp(28px,4vw,42px); line-height:1.1; margin:4px 0 8px; overflow-wrap:anywhere; }
-.selo { flex:none; text-align:center; background:var(--amarelo); color:#1b1d2e; border:3px solid var(--tinta); border-radius:14px;
+.selo { flex:none; text-align:center; background:var(--barra); color:#1b1d2e; border:3px solid var(--tinta); border-radius:14px;
   box-shadow:4px 4px 0 var(--tinta); padding:14px 24px; transform:rotate(-2deg); font-weight:700; }
 .selo b { display:block; font:900 44px/1 var(--titulo); }
 
-.numeros { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+.numeros { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:18px; }
 .numero { display:grid; grid-template-columns:auto 1fr; column-gap:14px; align-items:center; padding:16px 18px; text-align:left; }
 .numero .caixa { grid-row:span 2; display:grid; place-items:center; width:46px; height:46px; border-radius:12px; border:2.5px solid var(--tinta); }
 .numero strong { font:900 26px/1.1 var(--titulo); } .numero > span:last-child { color:var(--texto-2); }
 .c-verm { background:var(--vermelho); color:#fff; } .c-lar { background:var(--laranja); color:#1b1d2e; }
-.c-verd { background:var(--verde); color:#1b1d2e; } .c-ama { background:var(--amarelo); color:#1b1d2e; }
+.c-verd { background:var(--verde); color:#1b1d2e; } .c-ama { background:var(--barra); color:#1b1d2e; }
 
 .duas { display:grid; grid-template-columns:1.25fr 1fr; gap:22px; align-items:start; }
 .lista { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
@@ -93,21 +98,46 @@ dt { color:var(--mudo); font-weight:600; } dd { margin:0; font-weight:600; overf
 .troca div:last-child { background:var(--verde); color:#1b1d2e; } .troca small { display:block; } .troca b { font-size:15px; }
 .peca p { margin:0 0 10px; color:var(--texto-2); }
 .passos { margin:0; padding-left:20px; display:grid; gap:6px; }
-.btn { display:inline-flex; align-items:center; gap:8px; margin-top:14px; padding:9px 16px; background:var(--vermelho); color:#fff; text-decoration:none;
+.btn { display:inline-flex; align-items:center; gap:8px; margin-top:14px; padding:9px 16px; background:var(--cor); color:#fff; text-decoration:none;
   border:2.5px solid var(--tinta); border-radius:10px; box-shadow:3px 3px 0 var(--tinta); font-weight:800; }
 .btn:hover { transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--tinta); } .btn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--tinta); }
 
 .ferramentas { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
 .busca { flex:1 1 260px; max-width:380px; padding:9px 14px; border:2px solid var(--tinta); border-radius:10px; background:var(--superficie); }
 .chip { padding:6px 14px; border:2px solid var(--tinta); border-radius:99px; background:var(--superficie); font-weight:700; }
-.chip[aria-pressed=true] { background:var(--vermelho); color:#fff; }
+.chip[aria-pressed=true] { background:var(--cor); color:#fff; }
 .tabela { padding:0; overflow:auto; } table { width:100%; border-collapse:collapse; }
-th { text-align:left; background:var(--amarelo); color:#1b1d2e; font-weight:900; padding:11px 16px; border-bottom:2.5px solid var(--tinta); }
+th { text-align:left; background:var(--barra); color:#1b1d2e; font-weight:900; padding:11px 16px; border-bottom:2.5px solid var(--tinta); }
 td { padding:10px 16px; border-bottom:2px solid color-mix(in srgb,var(--texto) 13%,transparent); overflow-wrap:anywhere; }
 tr:last-child td { border-bottom:0; } td small { color:var(--mudo); display:block; }
 td a { color:inherit; font-weight:700; }
 td.fixo { white-space:nowrap; }
 .nada { padding:18px; margin:0; color:var(--texto-2); font-weight:600; }
+input, select, textarea { font:inherit; }
+.campo { width:100%; padding:9px 12px; color:inherit; background:var(--superficie-2); border:2px solid var(--tinta); border-radius:10px; }
+.campos { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; margin-bottom:14px; } .campos label { font-weight:700; } .campos small { font-weight:400; color:var(--mudo); }
+.ajustes { display:grid; grid-template-columns:1fr 1fr; gap:22px; align-items:start; } .ajustes p { margin:0 0 12px; color:var(--texto-2); } .ajustes .larga { grid-column:1/-1; }
+.cores { display:flex; flex-wrap:wrap; gap:12px; }
+.cor { display:flex; align-items:center; gap:9px; padding:7px 14px 7px 8px; font-weight:700; background:var(--superficie-2); border:2px solid var(--tinta); border-radius:99px; }
+.cor[aria-pressed=true] { box-shadow:3px 3px 0 var(--tinta); outline:3px solid var(--cor); outline-offset:1px; }
+.cor i { width:26px; height:26px; border:2px solid var(--tinta); border-radius:50%; background:linear-gradient(135deg,var(--cor) 50%,var(--barra) 50%); }
+.linha { display:flex; flex-wrap:wrap; gap:12px; align-items:center; } .linha .campo { flex:1 1 300px; } .linha .btn { margin:0; }
+.marcar { display:flex; gap:10px; align-items:center; font-weight:600; margin:0 0 12px; } .marcar input { width:20px; height:20px; accent-color:var(--cor); }
+.recado { font-weight:700; min-height:1.4em; margin:10px 0 0 !important; }
+td.qtd { font:900 18px/1 var(--titulo); text-align:right; } th.qtd { text-align:right; } .velho { color:var(--laranja); font-weight:700; }
+.btn.mini { margin:0; padding:4px 11px; border-width:2px; box-shadow:2px 2px 0 var(--tinta); font-size:12.5px; }
+.palco { min-height:calc(100vh - 150px); display:grid; place-items:center; } .palco .cartao { width:min(560px,100%); padding:34px 38px; }
+.palco h1 { font-size:27px; margin-bottom:8px; } .palco p { margin:0 0 18px; color:var(--texto-2); }
+.montagem { display:flex; align-items:flex-end; gap:6px; height:74px; margin-bottom:20px; }
+.montagem i { position:relative; width:54px; height:32px; border:2.5px solid var(--tinta); border-radius:7px; background:var(--cor); animation:pular 1.5s ease-in-out infinite; }
+.montagem i:nth-child(even) { background:var(--barra); animation-delay:.18s; } .montagem i:nth-child(3) { animation-delay:.36s; } .montagem i:nth-child(4) { animation-delay:.54s; }
+.montagem i::before, .montagem i::after { content:""; position:absolute; top:-9px; width:12px; height:8px; border:2.5px solid var(--tinta); border-bottom:0; border-radius:4px 4px 0 0; background:inherit; }
+.montagem i::before { left:7px; } .montagem i::after { right:7px; }
+@keyframes pular { 0%,55%,100% { transform:none; } 25% { transform:translateY(-28px); } }
+@media (prefers-reduced-motion:reduce) { .montagem i { animation:none; } }
+.etapas { list-style:none; margin:0; padding:0; display:grid; gap:7px; font-weight:600; } .etapas li::before { content:"✓ "; color:var(--verde); font-weight:900; }
+.etapas li:last-child::before { content:"… "; color:var(--mudo); }
+@media (max-width:820px) { .ajustes,.campos { grid-template-columns:1fr; } }
 dialog { width:min(620px,calc(100vw - 32px)); max-height:calc(100vh - 40px); overflow:auto; padding:24px; color:var(--texto); background:var(--superficie);
   border:3px solid var(--tinta); border-radius:14px; box-shadow:8px 8px 0 var(--tinta); }
 dialog::backdrop { background:rgba(10,10,20,.55); }
@@ -119,8 +149,8 @@ dialog img { display:block; width:100%; max-height:230px; object-fit:cover; obje
 [hidden] { display:none !important; }
 footer { max-width:1320px; margin:0 auto; padding:6px 36px 30px; color:var(--mudo); font-size:12.5px; }
 
-@media (max-width:1240px) { .acao span { display:none; } .acao { padding:0 10px; } }
-@media (max-width:1080px) { .aba span { display:none; } .numeros { grid-template-columns:1fr 1fr; } .duas { grid-template-columns:1fr; } }
+@media (max-width:1420px) { .acao span { display:none; } .acao { padding:0 10px; } }
+@media (max-width:1200px) { .aba span { display:none; } .duas { grid-template-columns:1fr; } }
 @media (max-width:640px) { .nav { padding:10px 14px; gap:10px; flex-wrap:wrap; } main { padding:18px 16px; } .abas { order:3; margin:0; } .aba { padding:8px 11px; }
   .acoes { margin-left:auto; } .destaque { flex-direction:column; align-items:flex-start; padding:24px 22px; } .numeros,.pecas,.discos { grid-template-columns:1fr; }
   .troca { gap:6px; } .troca div { padding:8px; } .troca b { font-size:13px; } }
@@ -144,6 +174,7 @@ SCRIPT = """
 
   document.querySelector('.modo').addEventListener('click', function () {
     raiz.dataset.modo = raiz.dataset.modo === 'escuro' ? 'claro' : 'escuro';
+    if (window.chamar) return chamar('config', { modo: raiz.dataset.modo }).catch(function () {});
     try { localStorage.setItem('modo', raiz.dataset.modo); } catch (e) {}
   });
 
@@ -166,15 +197,121 @@ SCRIPT = """
 })();
 """
 
-SCRIPT_BOTOES = """
+# Só entra nas páginas abertas pelo programa: fala com ele e avisa que a janela continua aberta.
+SCRIPT_PROGRAMA = """
 (function () {
-  var ligado = location.protocol === 'http:', base = location.pathname, el = function (i) { return document.getElementById(i); };
-  var PAGINA = 'https://github.com/harryson012/inventario-de-maquinas/releases/latest';
-  function chamar(acao, dados) {
+  var base = location.pathname;
+  window.chamar = function (acao, dados) {
     return fetch(base + acao, { method: 'POST', body: JSON.stringify(dados || {}) }).then(
       function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'erro'); return j; }); },
-      function () { throw new Error('o programa foi fechado. Abra o InventarioDeMaquinas.exe de novo.'); });
+      function () { throw new Error('o programa foi fechado. Abra o Inventário de Máquinas de novo.'); });
+  };
+  new EventSource(base + 'vivo');
+})();
+"""
+
+# Tela de abertura: mostra as etapas e troca para o relatório quando ele fica pronto.
+SCRIPT_ABERTURA = """
+(function () {
+  var lista = document.getElementById('etapas');
+  function olhar() {
+    chamar('coleta').then(function (c) {
+      if (c.fase !== 'coletando' && c.fase !== 'erro') return location.reload();
+      lista.innerHTML = ''; c.etapas.forEach(function (e) { var li = document.createElement('li'); li.textContent = e; lista.appendChild(li); });
+      if (c.fase === 'erro') { document.getElementById('situacao').textContent = 'Não deu para ler a máquina: ' + c.mensagem; return; }
+      setTimeout(olhar, 300);
+    }).catch(function (e) { document.getElementById('situacao').textContent = 'A leitura parou: ' + e.message; });
   }
+  olhar();
+})();
+"""
+
+SCRIPT_INSTALAR = """
+(function () {
+  var el = function (i) { return document.getElementById(i); }, situacao = el('situacao'), botoes = document.querySelectorAll('.btn');
+  function travar(t) { botoes.forEach(function (b) { b.disabled = t; }); }
+  el('instalar').addEventListener('click', function () {
+    travar(true); situacao.textContent = 'Instalando...';
+    chamar('instalar', { area: el('area').checked, inicio: el('inicio').value }).then(function () {
+      situacao.textContent = 'Instalado. O programa vai abrir em outra janela. Pode fechar esta.';
+      setTimeout(function () { window.close(); }, 1500);
+    }).catch(function (e) { travar(false); situacao.textContent = 'Não deu para instalar: ' + e.message; });
+  });
+  el('so-abrir').addEventListener('click', function () { travar(true); chamar('so-abrir').then(function () { location.reload(); }); });
+})();
+"""
+
+# Abas Ativos e Ajustes.
+SCRIPT_APP = """
+(function () {
+  var el = function (i) { return document.getElementById(i); }, raiz = document.documentElement;
+  function ocupado() { return document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); }
+
+  if (el('consultando')) (function olhar() {
+    chamar('coleta').then(function (c) { if (c.fase === 'drivers' || ocupado()) return setTimeout(olhar, 1500); location.reload(); }).catch(function () {});
+  })();
+
+  // Ajustes
+  document.querySelectorAll('.cor').forEach(function (b) { b.addEventListener('click', function () {
+    raiz.dataset.cor = b.dataset.cor;
+    document.querySelectorAll('.cor').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+    chamar('config', { cor: b.dataset.cor }).catch(function (e) { el('r-aparencia').textContent = e.message; });
+  }); });
+  el('modo').addEventListener('change', function () { chamar('config', { modo: this.value }).then(function () { location.reload(); }); });
+  el('inicio').addEventListener('change', function () {
+    chamar('inicio', { quando: this.value }).then(function () { el('r-inicio').textContent = 'Salvo.'; }, function (e) { el('r-inicio').textContent = 'Não deu para mudar: ' + e.message; });
+  });
+  el('salvar-pasta').addEventListener('click', function () {
+    el('r-pasta').textContent = 'Verificando...';
+    chamar('pasta', { caminho: el('pasta').value }).then(function () { location.reload(); }, function (e) { el('r-pasta').textContent = 'Não deu para usar: ' + e.message; });
+  });
+  if (el('distribuir')) el('distribuir').addEventListener('click', function () {
+    el('r-pasta').textContent = 'Copiando...';
+    chamar('distribuir').then(function (r) { el('r-pasta').textContent = 'Pronto. Em cada computador, abra ' + r.caminho + ' e clique em Instalar. A pasta já vai configurada.'; },
+      function (e) { el('r-pasta').textContent = 'Não deu para copiar: ' + e.message; });
+  });
+  el('abrir-relatorios').addEventListener('click', function () { chamar('abrir-relatorios').catch(function (e) { el('r-sobre').textContent = e.message; }); });
+
+  // Ativos
+  if (!el('d-ativo')) return;
+  var campos = ['tipo', 'fabricante', 'modelo', 'serie', 'nome', 'responsavel', 'setor', 'patrimonio', 'quantidade'], atual = {};
+  function abrirAtivo(a) {
+    atual = a; var auto = a.origem === 'automatico';
+    campos.forEach(function (c) { var i = el('a-' + c); i.value = a[c] || (c === 'quantidade' ? 1 : c === 'tipo' ? 'Celular' : ''); i.disabled = auto && ['fabricante', 'modelo', 'serie', 'nome', 'quantidade'].indexOf(c) >= 0; });
+    el('ativo-titulo').textContent = a.id ? 'Editar ativo' : 'Adicionar ativo';
+    el('ativo-nota').textContent = auto ? 'Modelo, série e nome vêm do próprio computador.' : 'Com número de série ou IMEI, o aparelho nunca é contado duas vezes.';
+    el('baixa').hidden = !a.id; el('baixa').textContent = a.baixado ? 'Voltar para a contagem' : 'Dar baixa'; el('r-ativo').textContent = '';
+    travarQtd(); el('d-ativo').showModal();
+  }
+  function travarQtd() { if (atual.origem !== 'automatico') { el('a-quantidade').disabled = !!el('a-serie').value.trim(); if (el('a-serie').value.trim()) el('a-quantidade').value = 1; } }
+  el('a-serie').addEventListener('input', travarQtd);
+  el('novo-ativo').addEventListener('click', function () { abrirAtivo({}); });
+  document.querySelectorAll('[data-ativo]').forEach(function (b) { b.addEventListener('click', function () { abrirAtivo(JSON.parse(b.dataset.ativo)); }); });
+  function erroAtivo(e) { el('r-ativo').textContent = 'Não deu para salvar: ' + e.message; }
+  el('form-ativo').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var d = { id: atual.id }; campos.forEach(function (c) { d[c] = el('a-' + c).value; });
+    chamar('ativo', d).then(function () { location.reload(); }, erroAtivo);
+  });
+  el('baixa').addEventListener('click', function () { chamar('baixa', { id: atual.id, baixado: !atual.baixado }).then(function () { location.reload(); }, erroAtivo); });
+  el('importar').addEventListener('click', function () { el('arquivo').click(); });
+  el('arquivo').addEventListener('change', function () {
+    var f = this.files[0]; if (!f) return; var leitor = new FileReader(); this.value = '';
+    leitor.onload = function () {
+      el('r-ativos').textContent = 'Importando...';
+      chamar('importar', { nome: f.name, conteudo: leitor.result.split(',')[1] || '' }).then(function (r) {
+        el('r-ativos').textContent = 'Linhas importadas: ' + r.importados + (r.ignoradas ? '. Sem modelo, ignoradas: ' + r.ignoradas : '');
+        setTimeout(function () { location.reload(); }, 1800);
+      }, function (e) { el('r-ativos').textContent = 'Não deu para importar: ' + e.message; });
+    };
+    leitor.readAsDataURL(f);
+  });
+})();
+"""
+
+SCRIPT_BOTOES = """
+(function () {
+  var ligado = !!window.chamar, base = location.pathname, el = function (i) { return document.getElementById(i); };
+  var PAGINA = 'https://github.com/harryson012/inventario-de-maquinas/releases/latest';
   function fechado(caixa, texto) { caixa.textContent = texto; }
   document.querySelectorAll('[data-fechar]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
 
@@ -234,9 +371,13 @@ SCRIPT_BOTOES = """
 })();
 """
 
+FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cg fill='%23e8322a' stroke='%231b1d2e' stroke-width='2.5'%3E"
+           "%3Crect x='6' y='2' width='12' height='7' rx='2.5'/%3E%3Crect x='30' y='2' width='12' height='7' rx='2.5'/%3E%3Crect x='1' y='7' width='46' height='31' rx='6'/%3E%3C/g%3E"
+           "%3Ctext x='24' y='29' text-anchor='middle' font-family='Arial Black' font-weight='900' font-size='17' fill='%23fff'%3EPC%3C/text%3E%3C/svg%3E")
+
 # Roda antes de a página aparecer, para não piscar no modo errado.
 SCRIPT_MODO = """
-(function () { var m; try { m = localStorage.getItem('modo'); } catch (e) {}
+(function () { if (document.documentElement.dataset.modo) return; var m; try { m = localStorage.getItem('modo'); } catch (e) {}
 document.documentElement.dataset.modo = m || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro'); })();
 """
 
@@ -254,6 +395,10 @@ _ICONES = {
     "memoria": "<rect x='2' y='7' width='20' height='10' rx='2'/><path d='M7 7v5M12 7v5M17 7v5M6 17v3M18 17v3'/>",
     "certo": "<path d='M4 13l5 5L20 6'/>",
     "enviar": "<path d='M4 5h16v12H9l-5 4z'/><path d='M12 8v3M12 14h.01'/>",
+    "ativos": "<rect x='2' y='4' width='14' height='11' rx='2'/><path d='M6 19h6M9 15v4'/><rect x='17' y='9' width='6' height='11' rx='1.5' fill='currentColor'/>",
+    "ajustes": "<circle cx='12' cy='12' r='3.2'/><path d='M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.9 2.9M16.2 16.2l2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9'/>",
+    "mais": "<path d='M12 5v14M5 12h14'/>",
+    "baixar": "<path d='M12 4v11M7 10l5 5 5-5M4 20h16'/>",
     "seta": "<path d='M4 12h15M13 6l6 6-6 6'/>",
     "modo": "<circle cx='12' cy='12' r='9'/><path d='M12 3v18a9 9 0 0 0 0-18z' fill='currentColor'/>",
 }

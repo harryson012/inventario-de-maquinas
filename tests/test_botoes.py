@@ -46,7 +46,7 @@ def test_relatorio_nao_leva_dados_pessoais():
     from inventario.relatorio import gerar_html
     url = unquote(enviar.endereco_github(INVENTARIO_FALSO, "o vídeo está errado"))
     pagina = gerar_html(enviar.sem_dados_pessoais(INVENTARIO_FALSO))
-    for segredo in ("PC-SUPORTE-01", "192.168.0.10", "Google Chrome"):
+    for segredo in ("ABC1234", "PC-SUPORTE-01", "192.168.0.10", "Google Chrome"):
         assert segredo not in url and segredo not in pagina
     assert "usuário harry" not in pagina
     assert "Intel UHD Graphics 630" in url and "o vídeo está errado" in url
