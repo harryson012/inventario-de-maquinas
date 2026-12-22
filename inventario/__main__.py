@@ -9,7 +9,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from . import ativos, config, instalar, instalar_drivers
+from . import ativos, config, instalar, instalar_drivers, loja
 from .atualizar import VARIAVEL, limpar_antigo
 from .coleta import coletar_basico, coletar_tudo
 from .drivers import coletar_drivers, contar
@@ -98,12 +98,15 @@ def adotar_pasta_da_equipe():
 
 
 def abrir_programa():
-    limpar_antigo()
+    if not loja.na_loja():
+        limpar_antigo()
     veio_de = os.environ.pop(VARIAVEL, None)  # existe (mesmo vazio) quando foi o próprio programa que abriu este
     aberto = ja_aberto()
     if aberto and instalar.esta_instalado() and veio_de is None:
         return abrir_janela(aberto)  # já está aberto: só mostra outra janela
-    if instalar.esta_instalado():
+    if loja.na_loja():
+        pass  # a loja instala, registra e atualiza
+    elif instalar.esta_instalado():
         instalar.registrar(sys.executable)  # mantém a versão certa em Aplicativos instalados
     elif instalar.no_exe():
         adotar_pasta_da_equipe()
@@ -126,7 +129,12 @@ def abrir_programa():
 def rodar_executavel():
     """Usado pelo .exe. Dois cliques abrem o programa; com argumentos de relatório, funciona como a linha de comando."""
     argumentos = sys.argv[1:]
+    if Path(sys.executable).stem == loja.EXE_SEGUNDO_PLANO:  # é o que a loja abre junto com o Windows
+        argumentos = [instalar.SEGUNDO_PLANO]
     try:
+        loja.preparar()
+        if loja.na_loja() and argumentos and argumentos != [instalar.SEGUNDO_PLANO]:
+            raise RuntimeError(loja.RECUSA)
         if "--desinstalar" in argumentos:
             instalar.desinstalar(perguntar="--sem-perguntar" not in argumentos)
         elif argumentos[:1] == [instalar_drivers.ARGUMENTO]:

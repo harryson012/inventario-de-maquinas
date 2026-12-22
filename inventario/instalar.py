@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, atualizar
+from . import __version__, atualizar, loja
 from .config import NOME, pasta_dados
 from .powershell import executar
 
@@ -31,6 +31,8 @@ def no_exe():
 
 def esta_instalado():
     """Este programa aberto é o instalado?"""
+    if loja.na_loja():
+        return True
     return no_exe() and os.path.normcase(sys.executable) == os.path.normcase(exe_instalado())
 
 
@@ -51,6 +53,8 @@ def ler_inicio():
 def mudar_inicio(quando, exe=None):
     if quando not in INICIOS:
         raise ValueError("opção inválida")
+    if loja.na_loja():
+        raise RuntimeError(loja.RECUSA)
     if sys.platform != "win32":
         raise RuntimeError("essa opção só existe no Windows")
     import winreg

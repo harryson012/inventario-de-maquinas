@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+from . import loja
+
 NOME = "Inventário de Máquinas"
 CORES = {"padrao": "Vermelho e amarelo", "roxo": "Roxo", "azul": "Azul", "verde": "Verde",
          "vermelho": "Vermelho", "laranja": "Laranja", "rosa": "Rosa"}
@@ -15,6 +17,8 @@ PADRAO = {"cor": "padrao", "modo": "", "pasta_equipe": ""}
 def pasta_dados():
     if os.environ.get("INVENTARIO_DADOS"):
         pasta = Path(os.environ["INVENTARIO_DADOS"])
+    elif loja.na_loja():
+        pasta = loja.pasta_dados()
     elif sys.platform == "win32":
         pasta = Path(os.environ["LOCALAPPDATA"]) / "InventarioDeMaquinas"
     else:

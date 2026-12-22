@@ -1,0 +1,29 @@
+# Política de privacidade do Inventário de Máquinas
+
+Última atualização: 22 de dezembro de 2026.
+
+O Inventário de Máquinas não envia dados para o autor nem para servidores do projeto. Não há conta, anúncio nem coleta de estatísticas.
+
+## O que o programa lê
+
+Nome do computador (hostname), usuário do Windows, versão do Windows, fabricante, modelo e número de série, processador, memória, discos, endereços IP, drivers e lista de programas instalados. Também guarda o que a pessoa cadastra na lista de ativos, como responsável, setor, patrimônio e número de série ou IMEI de celulares e tablets.
+
+## Onde os dados ficam
+
+- **Neste computador**, na pasta de dados do programa.
+- **Na pasta da equipe**, só se a pessoa escolher uma em Ajustes. Vão para ela a lista de ativos e, de cada computador, o nome, o usuário, o tipo, o modelo, o número de série, a versão do Windows, o processador e a memória. Quem tem acesso à pasta vê esses dados. O dono da pasta decide quem acessa e por quanto tempo guarda.
+
+## Quando o programa usa a internet
+
+- **Windows Update:** para saber se há driver mais novo. Vale a política de privacidade da Microsoft.
+- **GitHub:** para procurar versão nova do programa. A versão da Microsoft Store não faz essa consulta.
+- **Sites dos fabricantes:** só quando a pessoa clica num link ou num botão de instalar.
+- **Relatório de problema:** só quando a pessoa clica em Enviar relatório e confirma na página do GitHub. O relatório é público. Ele leva a descrição escrita pela pessoa, a versão do Windows, a placa-mãe e os drivers pendentes. O nome do computador, o usuário, o IP e o número de série não vão.
+
+## Como apagar
+
+Apague um ativo da pasta da equipe removendo o arquivo dele na pasta `ativos`. Os dados deste computador ficam na pasta aberta por **Ajustes > Abrir a pasta dos relatórios** e na pasta acima dela. Na versão da Microsoft Store, desinstalar o programa apaga os dados deste computador.
+
+## Contato
+
+[github.com/harryson012/inventario-de-maquinas/issues](https://github.com/harryson012/inventario-de-maquinas/issues)

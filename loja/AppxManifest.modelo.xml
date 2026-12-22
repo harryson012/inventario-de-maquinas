@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 rescap">
+  <Identity Name="{nome}" Publisher="{editor}" Version="{versao}.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>{nome_do_programa}</DisplayName>
+    <PublisherDisplayName>{nome_do_editor}</PublisherDisplayName>
+    <Logo>imagens\Loja.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources><Resource Language="pt-BR" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="InventarioDeMaquinas.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="{nome_do_programa}" Description="Inventário do computador, dos drivers e dos ativos da equipe"
+        BackgroundColor="transparent" Square150x150Logo="imagens\Quadrado150.png" Square44x44Logo="imagens\Quadrado44.png">
+        <uap:DefaultTile Wide310x150Logo="imagens\Largo310x150.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap5:Extension Category="windows.startupTask" Executable="InventarioSegundoPlano.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask TaskId="AtualizarAtivo" Enabled="false" DisplayName="{nome_do_programa}" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1,0 +1,45 @@
+name: Pacote da loja
+
+# Monta o pacote da Microsoft Store e testa instalado num Windows de verdade.
+# Com "publicar" marcado, deixa o .msix numa pré-versão do GitHub para enviar ao Partner Center.
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Guardar o pacote para enviar à loja"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["loja/**", "inventario/**", ".github/workflows/loja.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  pacote:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - shell: pwsh
+        run: ./loja/montar.ps1
+      - run: python loja/testar.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote-da-loja
+          path: |
+            saida/InventarioDeMaquinas.msix
+            build/certificacao.xml
+      - if: inputs.publicar
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pacote-da-loja
+          name: Pacote para a Microsoft Store
+          body: "Arquivo para enviar ao Partner Center. Não serve para instalar direto: quem assina é a loja."
+          prerelease: true
+          make_latest: false
+          files: saida/InventarioDeMaquinas.msix

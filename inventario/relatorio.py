@@ -223,7 +223,7 @@ def _direto_do_fabricante(inv, programa):
                   f"<div class='linha'>{botao}{site}</div></li>")
     if not itens:
         return ""
-    return ("<section class='cartao'><h3>Direto do fabricante</h3><p>As ferramentas oficiais examinam o computador e instalam o driver mais novo, "
+    return ("<section class='cartao'><h3>Direto do fabricante</h3><p>As ferramentas e páginas oficiais têm o driver mais novo, "
             f"mesmo quando ele ainda não chegou ao Windows Update.</p><ul class='lista fabricantes'>{itens}</ul>"
             "<p class='recado' id='r-ferramenta' role='status'></p></section>")
 
@@ -259,8 +259,9 @@ def _drivers(inv, programa=None):
     drivers = inv["drivers"]
     total = contar(drivers)
     conferido = drivers["verificacao"] == "ok"
+    instala = programa if programa and not programa["loja"] else None  # a versão da loja não instala drivers
     partes = [_topo("Drivers", "Comparação dos drivers instalados com o que o Windows Update oferece para esta máquina.")]
-    instalaveis = [d for d in drivers["lista"] if d.get("uid")] if programa else []
+    instalaveis = [d for d in drivers["lista"] if d.get("uid")] if instala else []
     if programa and drivers["verificacao"] != "consultando":
         nomes = _e("|".join(d["dispositivo"] for d in instalaveis))
         todos = (f"<button class='btn instalar-driver' data-uid='{_e(','.join(d['uid'] for d in instalaveis))}' data-nome='{nomes}'>"
@@ -284,9 +285,9 @@ def _drivers(inv, programa=None):
                       f"<b>{_e(placa)}</b> no site do fabricante. Comece pelo pacote de chipset, que costuma resolver "
                       "o Controlador de barramento SM e outros aparelhos sem nome.</span></div>")
     if pendentes:
-        partes.append("<div class='pecas'>" + "".join(_peca(d, programa) for d in pendentes) + "</div>")
-    partes.append(_direto_do_fabricante(inv, programa))
-    if total["com_atualizacao"] and not programa:
+        partes.append("<div class='pecas'>" + "".join(_peca(d, instala) for d in pendentes) + "</div>")
+    partes.append(_direto_do_fabricante(inv, instala))
+    if total["com_atualizacao"] and not instala:
         partes.append("""<section class='cartao'><h3>Como atualizar</h3><ol class='passos'>
 <li>Nesta máquina, abra <b>Configurações &gt; Windows Update &gt; Opções avançadas &gt; Atualizações opcionais</b>.</li>
 <li>Abra <b>Atualizações de driver</b>, marque os que aparecem acima como <b>Desatualizado</b> e clique em <b>Baixar e instalar</b>.</li>
@@ -405,7 +406,7 @@ def gerar_html(inv, programa=None):
         for v, nome, _ in vistas)
     secoes = "".join(f"<div class='vista' role='tabpanel' id='v-{v}'>{corpo}</div>" for v, _, corpo in vistas)
     acoes = f"""<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
-<button class="acao" id="b-atualizar" title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
+<button class="acao" id="b-atualizar"{' hidden' if programa and programa["loja"] else ''} title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
 <button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></div>"""
     rodape = f"{_janelas(inv)}{_janela_drivers() if programa else ''}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
     scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_APP] * bool(programa)

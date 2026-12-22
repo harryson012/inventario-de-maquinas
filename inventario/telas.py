@@ -119,9 +119,16 @@ def ajustes(programa):
     cores = "".join(f"<button class='cor' data-cor='{c}' aria-pressed='{str(c == config['cor']).lower()}'><i data-amostra='{c}'></i>{nome}</button>"
                     for c, nome in CORES.items())
     equipe = config["pasta_equipe"]
-    distribuir = "<button class='btn claro' id='distribuir'>Preparar para os outros computadores</button>" if equipe and programa["no_exe"] else ""
-    travado = "" if programa["instalado"] else " disabled"
-    nota_inicio = "" if programa["instalado"] else "<p>Instale o programa para usar esta opção.</p>"
+    distribuir = "<button class='btn claro' id='distribuir'>Preparar para os outros computadores</button>" if equipe and programa["no_exe"] and not programa["loja"] else ""
+    if programa["loja"]:
+        inicio = """<p>Na lista que abre, ligue <b>Inventário de Máquinas</b>. Ele atualiza os dados desta máquina na lista de ativos, sem abrir janela, e fecha sozinho.</p>
+<select id='inicio' hidden></select><a class='btn claro' style='margin:0' href='ms-settings:startupapps'>Abrir aplicativos de inicialização</a>"""
+        origem = "instalado pela Microsoft Store, que cuida das atualizações"
+    else:
+        aviso = "" if programa["instalado"] else "<p>Instale o programa para usar esta opção.</p>"
+        inicio = f"""{aviso}<p>Em segundo plano, ele atualiza os dados desta máquina na lista de ativos e fecha sozinho.</p>
+<select class='campo' id='inicio' aria-label='Iniciar com o Windows'{'' if programa['instalado'] else ' disabled'}>{_opcoes(INICIOS, programa['inicio'])}</select>"""
+        origem = "instalado neste computador" if programa["instalado"] else "aberto sem instalar"
     return _topo("Ajustes", "Valem para este usuário do Windows.") + f"""<div class='ajustes'>
 <section class='cartao larga'><h3>Cor do programa</h3><div class='cores'>{cores}</div>
 <div class='linha' style='margin-top:18px'><label for='modo' style='font-weight:700'>Modo</label>
@@ -131,8 +138,8 @@ def ajustes(programa):
 e a aba Ativos soma todos. Deixe vazio para usar só este computador.</p>
 <div class='linha'><input class='campo' id='pasta' value='{_e(equipe)}' placeholder='Ex.: \\\\servidor\\inventario' aria-label='Pasta da equipe'>
 <button class='btn' id='salvar-pasta'>Usar esta pasta</button>{distribuir}</div><p class='recado' id='r-pasta' role='status'></p></section>
-<section class='cartao'><h3>Iniciar com o Windows</h3>{nota_inicio}<p>Em segundo plano, ele atualiza os dados desta máquina na lista de ativos e fecha sozinho.</p>
-<select class='campo' id='inicio' aria-label='Iniciar com o Windows'{travado}>{_opcoes(INICIOS, programa['inicio'])}</select><p class='recado' id='r-inicio' role='status'></p></section>
-<section class='cartao'><h3>Sobre</h3><p>Versão {__version__}, {'instalado neste computador' if programa['instalado'] else 'aberto sem instalar'}.
-Para remover, use Configurações &gt; Aplicativos.</p><button class='btn claro' id='abrir-relatorios' style='margin:0'>Abrir a pasta dos relatórios</button>
+<section class='cartao'><h3>Iniciar com o Windows</h3>{inicio}<p class='recado' id='r-inicio' role='status'></p></section>
+<section class='cartao'><h3>Sobre</h3><p>Versão {__version__}, {origem}.
+Para remover, use Configurações &gt; Aplicativos.
+<a href='https://github.com/harryson012/inventario-de-maquinas/blob/main/PRIVACIDADE.md' target='_blank' rel='noopener' style='color:inherit'>Política de privacidade</a>.</p><button class='btn claro' id='abrir-relatorios' style='margin:0'>Abrir a pasta dos relatórios</button>
 <p class='recado' id='r-sobre' role='status'></p></section></div>"""

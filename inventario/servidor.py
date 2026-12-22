@@ -19,7 +19,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ativos, atualizar, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, telas
+from . import ativos, atualizar, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, loja, telas
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
 
 ESPERA_ABRIR = 90   # segundos para a janela aparecer
@@ -101,7 +101,8 @@ class Servidor:
         if self.inv is None:
             return telas.abertura(preferencias)
         programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(),
-                    "instalado": instalar.esta_instalado(), "no_exe": instalar.no_exe()}
+                    "instalado": instalar.esta_instalado(), "no_exe": instalar.no_exe(),
+                    "loja": loja.na_loja()}
         try:
             programa["ativos"] = ativos.ler_todos()
         except (OSError, RuntimeError) as erro:
@@ -304,6 +305,12 @@ class Servidor:
                  "ferramenta-estado": self.ver_ferramenta,
                  "versao": self.versao, "atualizar": self.atualizar, "progresso": self.progresso,
                  "print": self.tirar_print, "relatorio": self.enviar_relatorio}
+
+        if loja.na_loja():
+            def recusar(_dados):
+                raise RuntimeError(loja.RECUSA)
+            acoes.update(dict.fromkeys(("atualizar", "distribuir", "drivers-instalar", "ferramenta", "inicio", "instalar"), recusar))
+            acoes["versao"] = lambda _dados: {"versao": "", "nova": False}
 
         class Tratador(BaseHTTPRequestHandler):
             def _rota(self):

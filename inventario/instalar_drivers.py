@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import loja
 from .config import gravar_json, ler_json, pasta_dados
 
 ARGUMENTO = "--instalar-drivers"
@@ -132,6 +133,8 @@ def ler_estado():
 
 def pedir(codigos):
     """Pede a permissão ao Windows, espera a instalação terminar e devolve o estado final."""
+    if loja.na_loja():
+        raise RuntimeError(loja.RECUSA)
     if not (sys.platform == "win32" and getattr(sys, "frozen", False)):
         raise RuntimeError("a instalação de drivers só funciona no .exe do Windows")
     import ctypes
