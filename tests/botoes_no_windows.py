@@ -21,7 +21,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-from inventario import atualizar, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
+from inventario import __version__, atualizar, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
 
 TEMP = Path(tempfile.mkdtemp())
 AVISO = TEMP / "endereco.txt"
@@ -80,6 +80,11 @@ def pasta_do_windows(nome):
 def ok(texto):
     print("OK", texto.encode("ascii", "replace").decode(), flush=True)
 
+
+detalhes = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Item dist/InventarioDeMaquinas.exe).VersionInfo | "
+                           "ForEach-Object { $_.CompanyName + ' ' + $_.ProductVersion }"], cwd=RAIZ, capture_output=True, text=True).stdout.strip()
+assert detalhes == f"harryson012 {__version__}", detalhes
+ok("dados do exe: " + detalhes)
 
 # 1. Instalar
 p, url = abrir(RAIZ / "dist/InventarioDeMaquinas.exe")

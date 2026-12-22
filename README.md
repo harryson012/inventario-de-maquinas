@@ -136,4 +136,4 @@ Python · psutil · pytest · PyInstaller · GitHub Actions
 
 ## Licença
 
-MIT
+MIT. Política de assinatura de código: [CODE_SIGNING.md](CODE_SIGNING.md).

@@ -24,5 +24,6 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           pip install pyinstaller
-          pyinstaller --onefile --noconsole --icon docs/icone.ico --name InventarioDeMaquinas executavel.py
+          python ferramentas/dados_do_exe.py
+          pyinstaller --onefile --noconsole --icon docs/icone.ico --version-file dados_do_exe.txt --name InventarioDeMaquinas executavel.py
           python tests/botoes_no_windows.py

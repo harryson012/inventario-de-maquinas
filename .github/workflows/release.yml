@@ -26,7 +26,8 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt pyinstaller
       - run: python -m pytest -v
-      - run: pyinstaller --onefile --noconsole --icon docs/icone.ico --name InventarioDeMaquinas executavel.py
+      - run: python ferramentas/dados_do_exe.py
+      - run: pyinstaller --onefile --noconsole --icon docs/icone.ico --version-file dados_do_exe.txt --name InventarioDeMaquinas executavel.py
       # Só publica se o .exe abrir e gerar os três relatórios.
       - name: Testar o .exe
         shell: pwsh
@@ -38,9 +39,27 @@ jobs:
       - name: Testar os botões
         run: python tests/botoes_no_windows.py
       - uses: actions/upload-artifact@v4
+        id: artefato
         with:
           name: InventarioDeMaquinas
           path: dist/InventarioDeMaquinas.exe
+      # Assinatura digital gratuita (SignPath Foundation). Fica desligada até o projeto ser aprovado e a
+      # variável SIGNPATH_ORGANIZATION_ID e o segredo SIGNPATH_API_TOKEN serem criados no GitHub.
+      - name: Assinar (SignPath)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'inventario-de-maquinas' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.artefato.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist
+      - name: Conferir a assinatura
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: if ((Get-AuthenticodeSignature dist/InventarioDeMaquinas.exe).Status -ne 'Valid') { exit 1 }
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.versao || github.ref_name }}
