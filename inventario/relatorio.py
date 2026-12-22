@@ -16,9 +16,11 @@ COLUNAS_CSV = [
     "processador", "nucleos_logicos", "memoria_total_gb",
     "disco_principal", "disco_livre_gb", "ips", "qtd_programas",
     "drivers_desatualizados", "drivers_com_problema",
+    "tipo", "modelo", "serie", "disco_uso_pct",
 ]
 
 LIMITE_DISCO_PCT = 90  # acima disso o disco aparece como alerta
+LIMITE_MEMORIA_GB = 7.5  # um PC de 8 GB costuma mostrar 7,7 ou 7,8
 
 
 def linha_resumo(inv):
@@ -42,6 +44,10 @@ def linha_resumo(inv):
         # Vazio quer dizer "não deu para verificar", que é diferente de zero.
         "drivers_desatualizados": total["com_atualizacao"] if drivers["verificacao"] == "ok" else "",
         "drivers_com_problema": total["problema"] if drivers["lista"] else "",
+        "tipo": inv["maquina"]["tipo"],
+        "modelo": f"{inv['maquina']['fabricante']} {inv['maquina']['modelo']}",
+        "serie": inv["maquina"]["serie"],
+        "disco_uso_pct": disco.get("uso_pct", ""),
     }
 
 
@@ -51,7 +57,7 @@ def alertas(inv):
     for disco in inv["discos"]:
         if disco["uso_pct"] >= LIMITE_DISCO_PCT:
             avisos.append(f"Disco {disco['unidade']} com {_num(disco['uso_pct'])}% de uso")
-    if inv["hardware"]["memoria_total_gb"] < 8:
+    if inv["hardware"]["memoria_total_gb"] < LIMITE_MEMORIA_GB:
         avisos.append(f"Pouca memória RAM: {_num(inv['hardware']['memoria_total_gb'])} GB")
     for d in inv["drivers"]["lista"]:
         if d["situacao"] == "problema":

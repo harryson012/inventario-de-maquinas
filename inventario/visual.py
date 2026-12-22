@@ -124,6 +124,7 @@ input, select, textarea { font:inherit; }
 .linha { display:flex; flex-wrap:wrap; gap:12px; align-items:center; } .linha .campo { flex:1 1 300px; } .linha .btn { margin:0; }
 .marcar { display:flex; gap:10px; align-items:center; font-weight:600; margin:0 0 12px; } .marcar input { width:20px; height:20px; accent-color:var(--cor); }
 .recado { font-weight:700; min-height:1.4em; margin:10px 0 0 !important; }
+ul.avisos { margin:0; padding-left:18px; } .col-disco { min-width:170px; } .col-disco .barra { height:12px; }
 td.qtd { font:900 18px/1 var(--titulo); text-align:right; } th.qtd { text-align:right; } .velho { color:var(--laranja); font-weight:700; }
 .btn.mini { margin:0; padding:4px 11px; border-width:2px; box-shadow:2px 2px 0 var(--tinta); font-size:12.5px; }
 .palco { min-height:calc(100vh - 150px); display:grid; place-items:center; } .palco .cartao { width:min(560px,100%); padding:34px 38px; }
@@ -319,6 +320,12 @@ SCRIPT_APP = """
     el('r-pasta').textContent = 'Verificando...';
     chamar('pasta', { caminho: el('pasta').value }).then(function () { location.reload(); }, function (e) { el('r-pasta').textContent = 'Não deu para usar: ' + e.message; });
   });
+  el('enviar-chamados').addEventListener('click', function () {
+    el('r-chamados').textContent = 'Enviando...';
+    chamar('chamados', { endereco: el('chamados').value, sozinho: el('chamados-auto').checked }).then(function (r) { el('r-chamados').textContent = 'Máquinas enviadas: ' + r.enviadas + '. Veja em ' + r.endereco + '/tela/maquinas'; },
+      function (e) { el('r-chamados').textContent = 'Não deu para enviar: ' + e.message + '.'; });
+  });
+  el('chamados-auto').addEventListener('change', function () { chamar('config', { chamados_auto: this.checked ? 'sim' : '' }).catch(function (e) { el('r-chamados').textContent = e.message; }); });
   if (el('distribuir')) el('distribuir').addEventListener('click', function () {
     el('r-pasta').textContent = 'Copiando...';
     chamar('distribuir').then(function (r) { el('r-pasta').textContent = 'Pronto. Em cada computador, abra ' + r.caminho + ' e clique em Instalar. A pasta já vai configurada.'; },

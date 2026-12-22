@@ -11,7 +11,9 @@ Nome do computador (hostname), usuário do Windows, versão do Windows, fabrican
 ## Onde os dados ficam
 
 - **Neste computador**, na pasta de dados do programa.
-- **Na pasta da equipe**, só se a pessoa escolher uma em Ajustes. Vão para ela a lista de ativos e, de cada computador, o nome, o usuário, o tipo, o modelo, o número de série, a versão do Windows, o processador e a memória. Quem tem acesso à pasta vê esses dados. O dono da pasta decide quem acessa e por quanto tempo guarda.
+- **Na pasta da equipe**, só se a pessoa escolher uma em Ajustes. Vão para ela a lista de ativos e, de cada computador, o nome, o usuário, o tipo, o modelo, o número de série, a versão do Windows, o processador, a memória, o espaço em disco e a contagem de drivers com problema ou para atualizar. Quem tem acesso à pasta vê esses dados. O dono da pasta decide quem acessa e por quanto tempo guarda.
+
+- **No Sistema de Chamados**, só se a pessoa clicar em Enviar máquinas ou ligar o envio automático em Ajustes. Vão os aparelhos da lista de ativos, com os mesmos dados da pasta da equipe, para o endereço que a pessoa informou.
 
 ## Quando o programa usa a internet
 

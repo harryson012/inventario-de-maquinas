@@ -11,7 +11,7 @@ NOME = "Inventário de Máquinas"
 CORES = {"padrao": "Vermelho e amarelo", "roxo": "Roxo", "azul": "Azul", "verde": "Verde",
          "vermelho": "Vermelho", "laranja": "Laranja", "rosa": "Rosa"}
 MODOS = {"": "Igual ao Windows", "claro": "Claro", "escuro": "Escuro"}
-PADRAO = {"cor": "padrao", "modo": "", "pasta_equipe": ""}
+PADRAO = {"cor": "padrao", "modo": "", "pasta_equipe": "", "chamados": "", "chamados_auto": ""}
 
 
 def pasta_dados():

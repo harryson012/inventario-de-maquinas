@@ -12,6 +12,8 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 ![Aba de ativos](docs/ativos.png)
 
+![Painel das máquinas](docs/painel.png)
+
 ## O que ele coleta
 
 | Parte | Informações |
@@ -55,6 +57,17 @@ A aba **Ativos** conta computadores, tablets e celulares por modelo e gera um re
 - **Computadores:** em **Ajustes > Pasta da equipe**, escolha uma pasta que todos acessem. Cada computador com o programa grava ali o seu modelo, número de série e hostname. O botão **Preparar para os outros computadores** deixa o instalador nessa pasta, já configurado.
 - **Celulares e tablets:** o programa não roda neles. Cadastre à mão, importe uma planilha (.xlsx ou .csv com a coluna Modelo) ou ligue o aparelho por USB para ele aparecer na lista.
 - O número de série ou IMEI evita contar o mesmo aparelho duas vezes, mesmo que o computador mude de nome.
+
+## Painel das máquinas
+
+Junta todos os computadores numa página só, com modelo, sistema, memória, disco, drivers, alertas e último contato. Quem precisa de atenção aparece primeiro.
+
+- **No programa:** aba **Ativos > Painel das máquinas**, com os computadores da pasta da equipe.
+- **Pelo CSV:** `python -m inventario --painel relatorios/inventario.csv` cria o `painel.html` ao lado do arquivo. Vale a última linha de cada máquina.
+
+## Sistema de chamados
+
+Em **Ajustes > Sistema de chamados**, o botão **Enviar máquinas** manda os aparelhos da aba Ativos para o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) (versão 1.2.0 ou mais nova), que passa a mostrar a máquina, os alertas e o número de série em cada chamado. O sistema de chamados não tem login e só atende o próprio computador, então os dois precisam estar no mesmo PC. A pasta da equipe garante que todas as máquinas vão juntas.
 
 ## Relatórios gerados
 
@@ -125,6 +138,8 @@ inventario/
   relatorio.py   transforma o inventário em JSON, CSV e HTML e calcula os alertas
   maquina.py     identifica fabricante, modelo, série e tipo do computador
   ativos.py      lista de ativos, contagem por modelo e planilhas
+  painel.py      painel com todas as máquinas juntas
+  chamados.py    envio para o Sistema de Chamados
   telas.py       abertura, instalação, Ativos e Ajustes
   instalar.py    instalação, atalhos, início com o Windows e remoção
   config.py      preferências
@@ -139,9 +154,10 @@ tests/           testes com pytest
 
 ## Próximos passos
 
-- [ ] Coletar número de série e modelo (WMI no Windows)
-- [ ] Gerar um painel HTML juntando todas as máquinas do CSV
-- [ ] Enviar o inventário para a API do [sistema de chamados](https://github.com/harryson012/sistema-de-chamados)
+- [x] Coletar número de série e modelo (WMI no Windows)
+- [x] Gerar um painel HTML juntando todas as máquinas do CSV
+- [x] Enviar o inventário para a API do [sistema de chamados](https://github.com/harryson012/sistema-de-chamados)
+- [ ] Publicar na Microsoft Store
 
 ## Tecnologias
 

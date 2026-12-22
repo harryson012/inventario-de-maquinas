@@ -73,7 +73,7 @@ def ler_todos():
         ativo = _limpar(bruto)
         ativo.update(id=arquivo.stem, origem="automatico" if bruto.get("origem") == "automatico" else "manual",
                      atualizado=str(bruto.get("atualizado") or ""), baixado=bool(bruto.get("baixado")),
-                     detalhes=str(bruto.get("detalhes") or "")[:200])
+                     detalhes=str(bruto.get("detalhes") or "")[:200], saude=_ler_saude(bruto.get("saude")))
         chave = _chave_serie(ativo) or ativo["id"]
         outro = unicos.get(chave)
         if outro:
@@ -83,6 +83,30 @@ def ler_todos():
         unicos[chave] = ativo
     return sorted(unicos.values(), key=lambda a: (TIPOS.index(a["tipo"]), a["fabricante"].lower(),
                                                   a["modelo"].lower(), a["nome"].lower()))
+
+
+NUMEROS_SAUDE = ("memoria_gb", "disco_uso_pct", "disco_livre_gb", "drivers_problema", "drivers_atualizar")
+
+
+def _ler_saude(bruto):
+    """Situação do computador, só com números de verdade: o arquivo pode ter vindo de outra máquina."""
+    bruto = bruto if isinstance(bruto, dict) else {}
+    saude = {k: bruto[k] if isinstance(bruto.get(k), (int, float)) and not isinstance(bruto[k], bool) else None for k in NUMEROS_SAUDE}
+    return dict(saude, sistema=str(bruto.get("sistema") or "")[:80])
+
+
+def _saude(inv, antes):
+    """Resumo para o painel das máquinas. Sem consulta ao Windows Update, mantém o último número conhecido."""
+    from .drivers import contar
+    disco = max(inv["discos"], key=lambda d: d["uso_pct"], default={})
+    drivers = inv.get("drivers") or {"lista": [], "verificacao": "pulada"}
+    total = contar(drivers)
+    return {
+        "sistema": f"{inv['sistema']['sistema']} {inv['sistema']['versao']}", "memoria_gb": inv["hardware"]["memoria_total_gb"],
+        "disco_uso_pct": disco.get("uso_pct"), "disco_livre_gb": disco.get("livre_gb"),
+        "drivers_problema": total["problema"] if drivers["lista"] else antes.get("drivers_problema"),
+        "drivers_atualizar": total["com_atualizacao"] if drivers["verificacao"] == "ok" else antes.get("drivers_atualizar"),
+    }
 
 
 def registrar_este_computador(inv):
@@ -97,9 +121,9 @@ def registrar_este_computador(inv):
     if antes.get("tipo_corrigido"):
         ativo.update(tipo=antes["tipo"], tipo_corrigido=True)
     ativo.update(
-        origem="automatico", atualizado=_agora(), baixado=False,
+        origem="automatico", atualizado=_agora(), baixado=False, saude=_saude(inv, _ler_saude(antes.get("saude"))),
         detalhes=f"{sistema['sistema']} {sistema['versao']}, {maquina['processador'] or hardware['processador']}, "
-                 f"{hardware['memoria_total_gb']:g} GB")
+                 + f"{hardware['memoria_total_gb']:g} GB".replace(".", ","))
     gravar_json(arquivo, ativo)
     return ativo
 

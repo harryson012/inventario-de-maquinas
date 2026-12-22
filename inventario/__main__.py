@@ -14,6 +14,7 @@ from .atualizar import VARIAVEL, limpar_antigo
 from .coleta import coletar_basico, coletar_tudo
 from .drivers import coletar_drivers, contar
 from .enviar import achar_edge
+from .painel import do_csv, gerar_painel
 from .relatorio import alertas, salvar_csv, salvar_html, salvar_json
 from .servidor import Servidor, anotar_sessao, ja_aberto, salvar_relatorios
 
@@ -31,7 +32,18 @@ def main(argv=None):
                         help="abre o relatório HTML no navegador no final")
     parser.add_argument("--sem-internet", action="store_true",
                         help="não consulta o Windows Update (mais rápido, mas não acha driver desatualizado)")
+    parser.add_argument("--painel", metavar="CSV",
+                        help="não coleta nada: junta as máquinas de um inventario.csv num painel.html ao lado dele")
     args = parser.parse_args(argv)
+
+    if args.painel:
+        destino = Path(args.painel).with_name("painel.html")
+        maquinas = do_csv(args.painel)
+        destino.write_text(gerar_painel(maquinas), encoding="utf-8")
+        print(f"Painel com {len(maquinas)} máquinas salvo em {destino.resolve()}")
+        if args.abrir:
+            abrir_janela(destino.resolve().as_uri())
+        return 0
 
     pasta = Path(args.saida)
     pasta.mkdir(parents=True, exist_ok=True)

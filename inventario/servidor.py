@@ -19,7 +19,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ativos, atualizar, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, loja, telas
+from . import ativos, atualizar, chamados, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, loja, telas
+from .painel import dos_ativos, gerar_painel
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
 
 ESPERA_ABRIR = 90   # segundos para a janela aparecer
@@ -84,6 +85,11 @@ class Servidor:
                 self.coleta = dict(self.coleta, fase="drivers")
                 completo = drivers.consultar_windows_update(inv["drivers"], instalados, inv["maquina"])
                 self.inv = dict(inv, drivers=completo)
+                try:
+                    ativos.registrar_este_computador(self.inv)  # agora com o resultado dos drivers
+                except (OSError, RuntimeError):
+                    pass
+            self._enviar_sozinho()
             salvar_relatorios(self.inv)
         except Exception as erro:  # qualquer falha precisa aparecer na tela
             if self.inv is None:
@@ -93,6 +99,16 @@ class Servidor:
                 self.inv = dict(self.inv, drivers=dict(self.inv["drivers"], verificacao="falhou",
                                                        mensagem=f"A verificação parou: {erro}"))
         self.coleta = dict(self.coleta, fase="pronto")
+
+    @staticmethod
+    def _enviar_sozinho():
+        """Se a pessoa ligou a opção. O sistema de chamados pode estar fechado, e isso não é erro da leitura."""
+        preferencias = config.carregar()
+        if preferencias["chamados_auto"]:
+            try:
+                chamados.enviar(preferencias["chamados"], ativos.ler_todos())
+            except (OSError, RuntimeError, ValueError):
+                pass
 
     def pagina(self):
         preferencias = config.carregar()
@@ -186,7 +202,7 @@ class Servidor:
         return {"ok": True}
 
     def mudar_config(self, dados):
-        return config.salvar(**{k: str(v) for k, v in dados.items() if k in ("cor", "modo")})
+        return config.salvar(**{k: str(v) for k, v in dados.items() if k in ("cor", "modo", "chamados_auto")})
 
     def mudar_inicio(self, dados):
         if not instalar.esta_instalado():
@@ -199,6 +215,12 @@ class Servidor:
         if self.inv:
             ativos.registrar_este_computador(self.inv)
         return {"ok": True}
+
+    def enviar_chamados(self, dados):
+        endereco = chamados.arrumar_endereco(dados.get("endereco"))
+        enviadas = chamados.enviar(endereco, ativos.ler_todos())
+        config.salvar(chamados=endereco, chamados_auto="sim" if dados.get("sozinho") else "")
+        return {"enviadas": enviadas, "endereco": endereco}
 
     def distribuir(self, _dados):
         """Deixa o programa na pasta da equipe, para instalar nos outros computadores."""
@@ -299,7 +321,7 @@ class Servidor:
         acoes = {"coleta": self.ver_coleta, "config": self.mudar_config, "inicio": self.mudar_inicio,
                  "pasta": self.escolher_pasta, "distribuir": self.distribuir, "abrir-relatorios": self.abrir_relatorios,
                  "ativo": self.salvar_ativo, "baixa": self.dar_baixa, "importar": self.importar,
-                 "instalar": self.instalar_programa, "so-abrir": self.so_abrir, "sair": self.sair,
+                 "instalar": self.instalar_programa, "so-abrir": self.so_abrir, "sair": self.sair, "chamados": self.enviar_chamados,
                  "drivers-instalar": self.instalar_drivers, "drivers-estado": self.ver_drivers, "reiniciar": self.reiniciar,
                  "verificar-drivers": self.verificar_drivers, "ferramenta": self.instalar_ferramenta,
                  "ferramenta-estado": self.ver_ferramenta,
@@ -339,6 +361,9 @@ class Servidor:
                     self._responder(servidor.pagina().encode("utf-8"), "text/html; charset=utf-8")
                 elif rota == "vivo":
                     self._acompanhar_janela()
+                elif rota == "painel.html":
+                    pagina = gerar_painel(dos_ativos(ativos.ler_todos()), config.carregar())
+                    self._responder(pagina.encode("utf-8"), "text/html; charset=utf-8")
                 elif rota == "ativos.xlsx":
                     self._responder(ativos.planilha(ativos.ler_todos()), anexo="inventario-de-ativos.xlsx",
                                     tipo="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

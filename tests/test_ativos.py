@@ -140,7 +140,7 @@ def test_paginas_do_programa(monkeypatch):
     pagina = ler().decode()
     assert "id='v-ativos'" in pagina and "id='v-ajustes'" in pagina
     post(url + "config", {"cor": "azul", "modo": "escuro", "pasta_equipe": "/x"})
-    assert config.carregar() == {"cor": "azul", "modo": "escuro", "pasta_equipe": ""}
+    assert config.carregar() == dict(config.PADRAO, cor="azul", modo="escuro")
     assert 'data-cor="azul" data-modo="escuro"' in ler().decode()
     post(url + "ativo", {"tipo": "Celular", "modelo": "<b>x</b>"})
     assert "<b>x</b>" not in ler().decode()
