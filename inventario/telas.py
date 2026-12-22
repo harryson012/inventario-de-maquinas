@@ -142,10 +142,10 @@ e a aba Ativos soma todos. Deixe vazio para usar só este computador.</p>
 <button class='btn' id='salvar-pasta'>Usar esta pasta</button>{distribuir}</div><p class='recado' id='r-pasta' role='status'></p></section>
 <section class='cartao larga'><h3>Sistema de chamados</h3>
 <p>Envia as máquinas da aba Ativos para o <a href='https://github.com/harryson012/sistema-de-chamados' target='_blank' rel='noopener' style='color:inherit'>Sistema de Chamados</a>,
-para escolher a máquina ao abrir um chamado. Ele precisa estar aberto neste computador.</p>
+com os problemas de cada uma. Lá, um clique abre o chamado já preenchido. Ele precisa estar aberto neste computador.</p>
 <div class='linha'><input class='campo' id='chamados' value='{_e(config['chamados'] or PADRAO)}' aria-label='Endereço do sistema de chamados'>
 <button class='btn' id='enviar-chamados'>Enviar máquinas</button></div>
-<label class='marcar' style='margin:14px 0 0'><input type='checkbox' id='chamados-auto'{' checked' if config['chamados_auto'] else ''}> Enviar sozinho sempre que o programa abrir</label>
+<label class='marcar' style='margin:14px 0 0'><input type='checkbox' id='chamados-auto'{' checked' if config['chamados_auto'] or not config['chamados'] else ''}> Continuar enviando sozinho sempre que o inventário rodar</label>
 <p class='recado' id='r-chamados' role='status'></p></section>
 <section class='cartao'><h3>Iniciar com o Windows</h3>{inicio}<p class='recado' id='r-inicio' role='status'></p></section>
 <section class='cartao'><h3>Sobre</h3><p>Versão {__version__}, {origem}.

@@ -85,6 +85,8 @@ def ler_todos():
                                                   a["modelo"].lower(), a["nome"].lower()))
 
 
+NOMES_SAUDE = ("nomes_problema", "nomes_atualizar")
+MAXIMO_NOMES = 8
 NUMEROS_SAUDE = ("memoria_gb", "disco_uso_pct", "disco_livre_gb", "drivers_problema", "drivers_atualizar")
 
 
@@ -92,7 +94,8 @@ def _ler_saude(bruto):
     """Situação do computador, só com números de verdade: o arquivo pode ter vindo de outra máquina."""
     bruto = bruto if isinstance(bruto, dict) else {}
     saude = {k: bruto[k] if isinstance(bruto.get(k), (int, float)) and not isinstance(bruto[k], bool) else None for k in NUMEROS_SAUDE}
-    return dict(saude, sistema=str(bruto.get("sistema") or "")[:80])
+    nomes = {k: [str(n)[:120] for n in bruto[k][:MAXIMO_NOMES]] if isinstance(bruto.get(k), list) else [] for k in NOMES_SAUDE}
+    return dict(saude, sistema=str(bruto.get("sistema") or "")[:80], **nomes)
 
 
 def _saude(inv, antes):
@@ -101,7 +104,11 @@ def _saude(inv, antes):
     disco = max(inv["discos"], key=lambda d: d["uso_pct"], default={})
     drivers = inv.get("drivers") or {"lista": [], "verificacao": "pulada"}
     total = contar(drivers)
+    com_erro = [f"{d['dispositivo']} ({d['detalhe']})" for d in drivers["lista"] if d["situacao"] == "problema"]
+    velhos = [f"{d['dispositivo']} (nova: {d['versao_nova'] or d['data_nova']})" for d in drivers["lista"] if d["tem_atualizacao"]]
     return {
+        "nomes_problema": com_erro[:MAXIMO_NOMES] if drivers["lista"] else antes.get("nomes_problema", []),
+        "nomes_atualizar": velhos[:MAXIMO_NOMES] if drivers["verificacao"] == "ok" else antes.get("nomes_atualizar", []),
         "sistema": f"{inv['sistema']['sistema']} {inv['sistema']['versao']}", "memoria_gb": inv["hardware"]["memoria_total_gb"],
         "disco_uso_pct": disco.get("uso_pct"), "disco_livre_gb": disco.get("livre_gb"),
         "drivers_problema": total["problema"] if drivers["lista"] else antes.get("drivers_problema"),

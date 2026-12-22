@@ -1,4 +1,4 @@
-"""Envia as máquinas para o Sistema de Chamados (github.com/harryson012/sistema-de-chamados)."""
+"""Envia as máquinas e os problemas de cada uma para o Sistema de Chamados (github.com/harryson012/sistema-de-chamados)."""
 
 import json
 import urllib.error
@@ -22,16 +22,35 @@ def arrumar_endereco(texto):
     return texto
 
 
+def alertas_detalhados(ativo):
+    """Os alertas do painel, com o nome dos drivers, para o chamado já sair explicado."""
+    nomes = {"Drivers com problema": ativo["saude"].get("nomes_problema"), "Drivers para atualizar": ativo["saude"].get("nomes_atualizar")}
+    textos = []
+    for _, texto in alertas_da_maquina(ativo):
+        lista = next((n for inicio, n in nomes.items() if texto.startswith(inicio)), None)
+        textos.append(f"{texto}. {'; '.join(lista)}" if lista else texto)
+    return textos
+
+
 def montar(ativos):
     """Ativos em uso que são um aparelho só. Lotes sem número de série não servem para abrir chamado."""
     lista = []
     for a in ativos:
         if a["baixado"] or a["quantidade"] > 1:
             continue
-        avisos = [texto for _, texto in alertas_da_maquina(a)] if a["origem"] == "automatico" else []
+        avisos = alertas_detalhados(a) if a["origem"] == "automatico" else []
         lista.append(dict({k: a[k] for k in ("nome", "tipo", "fabricante", "modelo", "serie", "responsavel", "setor", "patrimonio",
                                              "detalhes", "atualizado")}, identidade=a["id"], alertas=avisos))
     return lista
+
+
+def enviar_sozinho(config, ativos):
+    """Se a pessoa ligou a opção. O sistema de chamados pode estar fechado, e isso não é erro da leitura."""
+    if config["chamados_auto"]:
+        try:
+            enviar(config["chamados"], ativos)
+        except (OSError, RuntimeError, ValueError):
+            pass
 
 
 def enviar(endereco, ativos):

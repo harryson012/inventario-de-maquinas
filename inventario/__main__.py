@@ -9,7 +9,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from . import ativos, config, instalar, instalar_drivers, loja
+from . import ativos, chamados, config, instalar, instalar_drivers, loja
 from .atualizar import VARIAVEL, limpar_antigo
 from .coleta import coletar_basico, coletar_tudo
 from .drivers import coletar_drivers, contar
@@ -98,6 +98,7 @@ def segundo_plano():
     for _ in range(20):  # a rede pode demorar um pouco depois de ligar
         try:
             ativos.registrar_este_computador(inv)
+            chamados.enviar_sozinho(config.carregar(), ativos.ler_todos())
             return
         except (OSError, RuntimeError):
             time.sleep(15)

@@ -83,6 +83,7 @@ def test_envio_para_o_sistema_de_chamados(sistema_de_chamados):
     caminho, maquinas = sistema_de_chamados["pedidos"][0]
     assert caminho == "/maquinas" and {m["modelo"] for m in maquinas} == {"OptiPlex 3080", "iPhone 13"}
     assert any("Disco com" in a for m in maquinas for a in m["alertas"])
+    assert "Drivers para atualizar: 1. Intel UHD Graphics 630 (nova: 31.0.101.2111)" in [a for m in maquinas for a in m["alertas"]]
     assert config.carregar()["chamados"] == sistema_de_chamados["endereco"] and config.carregar()["chamados_auto"] == "sim"
     Servidor._enviar_sozinho()
     assert len(sistema_de_chamados["pedidos"]) == 2

@@ -102,13 +102,10 @@ class Servidor:
 
     @staticmethod
     def _enviar_sozinho():
-        """Se a pessoa ligou a opção. O sistema de chamados pode estar fechado, e isso não é erro da leitura."""
-        preferencias = config.carregar()
-        if preferencias["chamados_auto"]:
-            try:
-                chamados.enviar(preferencias["chamados"], ativos.ler_todos())
-            except (OSError, RuntimeError, ValueError):
-                pass
+        try:
+            chamados.enviar_sozinho(config.carregar(), ativos.ler_todos())
+        except (OSError, RuntimeError):
+            pass  # pasta da equipe fora do ar
 
     def pagina(self):
         preferencias = config.carregar()
