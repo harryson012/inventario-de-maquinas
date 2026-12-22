@@ -7,12 +7,22 @@ import sys
 import webbrowser
 from pathlib import Path
 
+from . import __version__
+from .atualizar import VARIAVEL, limpar_antigo
 from .coleta import coletar_tudo
 from .drivers import contar
+from .enviar import achar_edge
 from .relatorio import alertas, salvar_csv, salvar_html, salvar_json
+from .servidor import Servidor
 
 
 def main(argv=None):
+    executar(argv)
+    return 0
+
+
+def executar(argv=None):
+    """Coleta, salva os relatórios e devolve o inventário."""
     parser = argparse.ArgumentParser(
         prog="inventario",
         description="Coleta dados desta máquina e gera relatórios em JSON, CSV e HTML.",
@@ -55,35 +65,46 @@ def main(argv=None):
         print(f"  Drivers: {inv['drivers']['mensagem']}")
 
     if args.abrir and "html" in formatos:
-        abrir_relatorio(pasta / f"{nome}.html")
-    return 0
+        abrir_janela((pasta / f"{nome}.html").resolve().as_uri())
+    return inv
 
 
-def abrir_relatorio(caminho):
+def abrir_janela(endereco):
     """Abre o relatório numa janela própria do Edge, sem abas. Sem Edge, usa o navegador padrão."""
-    endereco = Path(caminho).resolve().as_uri()
-    for variavel in ("ProgramFiles(x86)", "ProgramFiles"):
-        edge = Path(os.environ.get(variavel, "")) / "Microsoft/Edge/Application/msedge.exe"
-        if sys.platform == "win32" and edge.is_file():
-            try:
-                subprocess.Popen([str(edge), f"--app={endereco}", "--window-size=1320,880"])
-                return
-            except OSError:
-                break
+    edge = achar_edge()
+    if edge:
+        try:
+            subprocess.Popen([str(edge), f"--app={endereco}", "--window-size=1320,880"])
+            return
+        except OSError:
+            pass
     webbrowser.open(endereco)
 
 
 def rodar_executavel():
-    """Usado pelo .exe: salva ao lado do programa, abre o relatório e espera o Enter.
+    """Usado pelo .exe. Com argumentos, funciona como a linha de comando.
 
-    Quem dá dois cliques no .exe não vê argumentos, então aqui escolhemos o padrão.
+    Com dois cliques, salva ao lado do programa, abre o relatório e fica aberto,
+    porque os botões Atualizar e Enviar relatório dependem dele.
     """
-    pasta_do_exe = Path(sys.executable).parent
-    argumentos = sys.argv[1:] or ["--saida", str(pasta_do_exe / "relatorios"), "--abrir"]
-    codigo = main(argumentos)
-    if not sys.argv[1:]:
-        input("\nPronto. Aperte Enter para fechar.")
-    return codigo
+    limpar_antigo()
+    if sys.argv[1:] and sys.argv[1:] != ["--so-servidor"]:
+        return main(sys.argv[1:])
+
+    print(f"Inventário de Máquinas {__version__}")
+    inv = executar(["--saida", str(Path(sys.executable).parent / "relatorios")])
+    inv["atualizado_de"] = os.environ.pop(VARIAVEL, "")
+    endereco = Servidor(inv).iniciar()
+    if sys.argv[1:]:  # usado no teste automático: mostra o endereço em vez de abrir a janela
+        print(f"ENDERECO {endereco}", flush=True)
+    else:
+        abrir_janela(endereco)
+    print("\nDeixe esta janela aberta enquanto usa os botões Atualizar e Enviar relatório.")
+    try:
+        input("Aperte Enter para fechar o programa.")
+    except EOFError:
+        pass
+    return 0
 
 
 if __name__ == "__main__":

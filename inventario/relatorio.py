@@ -5,8 +5,9 @@ import html
 import json
 from pathlib import Path
 
+from . import NOVIDADES, __version__
 from .drivers import contar
-from .visual import ESTILO, LOGO, SCRIPT, SCRIPT_MODO, icone
+from .visual import ESTILO, LOGO, SCRIPT, SCRIPT_BOTOES, SCRIPT_MODO, icone
 
 # Colunas do CSV: uma linha por máquina, para abrir no Excel e comparar várias.
 COLUNAS_CSV = [
@@ -302,6 +303,24 @@ def _programas(inv):
         for p in inv["programas"]))
 
 
+def _janelas(inv):
+    """Janelas dos botões Atualizar e Enviar relatório, e as novidades depois de atualizar."""
+    novidades = ""
+    if inv.get("atualizado_de"):
+        itens = "".join(f"<li>{_e(n)}</li>" for n in NOVIDADES)
+        novidades = (f"<dialog id='d-novidades'><h2>Atualizado para a versão {__version__}</h2><p>Você estava na {_e(inv['atualizado_de'])}. "
+                     f"O que mudou:</p><ul>{itens}</ul><div class='botoes'><button class='btn' data-fechar>Continuar</button></div></dialog>")
+    return f"""<dialog id="d-atualizar"><h2>Atualizar o programa</h2><p>Versão instalada: <b>{__version__}</b></p>
+<p id="t-atualizar" role="status"></p><div class="barra" id="barra-atualizar" hidden><i class="ok" style="width:0"></i></div>
+<div class="botoes"><button class="btn claro" data-fechar>Fechar</button><button class="btn" id="instalar" hidden>Atualizar agora</button></div></dialog>
+<dialog id="d-relatorio"><h2>Enviar relatório</h2><div id="form-relatorio"><label for="descricao">O que aconteceu?</label>
+<textarea id="descricao" maxlength="1500" placeholder="Ex.: o driver de vídeo aparece como desatualizado, mas acabei de atualizar"></textarea>
+<p style="margin-top:12px">O relatório fica <b>público</b> no GitHub do projeto e pede uma conta do GitHub. Vão junto o modelo da placa-mãe, a versão do Windows
+e os drivers pendentes. Nome do computador, usuário e IP não vão.</p></div>
+<p id="t-relatorio" role="status"></p><img id="foto" alt="Print que será enviado" hidden>
+<div class="botoes"><button class="btn claro" data-fechar>Fechar</button><button class="btn" id="enviar">Continuar no GitHub</button></div></dialog>{novidades}"""
+
+
 def gerar_html(inv):
     """Devolve o relatório em HTML como texto."""
     maquina = _e(inv["sistema"]["maquina"])
@@ -326,10 +345,14 @@ def gerar_html(inv):
 <body>
 <header class="nav"><div class="marca">{LOGO}<div><strong>Inventário</strong><span>de máquinas</span></div></div>
 <div class="abas" role="tablist">{abas}</div>
-<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></header>
+<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
+<button class="acao" id="b-atualizar" title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
+<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></div></header>
 <main>{secoes}</main>
-<footer>Gerado pelo Inventário de Máquinas, github.com/harryson012/inventario-de-maquinas</footer>
+{_janelas(inv)}
+<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>
 <script>{SCRIPT}</script>
+<script>{SCRIPT_BOTOES}</script>
 </body>
 </html>
 """

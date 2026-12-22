@@ -9,7 +9,7 @@ on:
       versao:
         description: "Versão a publicar (ex.: v1.2.0)"
         required: true
-        default: "v1.2.1"
+        default: "v1.3.0"
   push:
     tags: ["v*"]
 
@@ -34,10 +34,9 @@ jobs:
           ./dist/InventarioDeMaquinas.exe --saida saida
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if ((Get-ChildItem saida -Include *.json, *.csv, *.html -Recurse).Count -ne 3) { exit 1 }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: relatorio-do-exe
-          path: saida
+      # Usa os botões de verdade: print, relatório e atualização a partir do GitHub.
+      - name: Testar os botões
+        run: python tests/botoes_no_windows.py
       - uses: actions/upload-artifact@v4
         with:
           name: InventarioDeMaquinas

@@ -36,6 +36,10 @@ button,input { font:inherit; color:inherit; } button { cursor:pointer; }
 .aba:hover { background:rgba(255,255,255,.45); }
 .aba[aria-selected=true] { background:#fff; border-color:#1b1d2e; box-shadow:3px 3px 0 #1b1d2e; transform:translate(-1px,-1px); }
 .aba b { background:#e8322a; color:#fff; border:2px solid #1b1d2e; border-radius:99px; padding:0 7px; font-size:12px; }
+.acoes { display:flex; gap:10px; }
+.acao { display:flex; align-items:center; gap:8px; height:40px; padding:0 14px; border:2.5px solid #1b1d2e; border-radius:12px; background:#fff;
+  font-weight:800; white-space:nowrap; }
+.acao.nova { background:#e8322a; color:#fff; box-shadow:3px 3px 0 #1b1d2e; }
 .modo { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; border:2.5px solid #1b1d2e; background:#fff; }
 
 main { max-width:1320px; margin:0 auto; padding:28px 36px 20px; }
@@ -108,19 +112,31 @@ tr:last-child td { border-bottom:0; } td small { color:var(--mudo); display:bloc
 td a { color:inherit; font-weight:700; }
 td.fixo { white-space:nowrap; }
 .nada { padding:18px; margin:0; color:var(--texto-2); font-weight:600; }
+dialog { width:min(620px,calc(100vw - 32px)); max-height:calc(100vh - 40px); overflow:auto; padding:24px; color:var(--texto); background:var(--superficie);
+  border:3px solid var(--tinta); border-radius:14px; box-shadow:8px 8px 0 var(--tinta); }
+dialog::backdrop { background:rgba(10,10,20,.55); }
+dialog h2 { font-size:20px; margin-bottom:10px; } dialog p, dialog ul { margin:0 0 14px; } dialog label { font-weight:800; display:block; margin-bottom:6px; }
+dialog textarea { width:100%; min-height:96px; padding:10px 12px; font:inherit; color:inherit; background:var(--superficie-2); border:2px solid var(--tinta); border-radius:10px; resize:vertical; }
+dialog img { display:block; width:100%; max-height:230px; object-fit:cover; object-position:top; border:2px solid var(--tinta); border-radius:10px; margin:14px 0 6px; }
+.botoes { display:flex; justify-content:flex-end; gap:12px; margin-top:6px; } .btn.claro { background:var(--superficie); color:var(--texto); }
+.btn:disabled { opacity:.5; pointer-events:none; }
+[hidden] { display:none !important; }
 footer { max-width:1320px; margin:0 auto; padding:6px 36px 30px; color:var(--mudo); font-size:12.5px; }
 
+@media (max-width:1240px) { .acao span { display:none; } .acao { padding:0 10px; } }
 @media (max-width:1080px) { .aba span { display:none; } .numeros { grid-template-columns:1fr 1fr; } .duas { grid-template-columns:1fr; } }
 @media (max-width:640px) { .nav { padding:10px 14px; gap:10px; flex-wrap:wrap; } main { padding:18px 16px; } .abas { order:3; margin:0; } .aba { padding:8px 11px; }
-  .modo { margin-left:auto; } .destaque { flex-direction:column; align-items:flex-start; padding:24px 22px; } .numeros,.pecas,.discos { grid-template-columns:1fr; }
+  .acoes { margin-left:auto; } .destaque { flex-direction:column; align-items:flex-start; padding:24px 22px; } .numeros,.pecas,.discos { grid-template-columns:1fr; }
   .troca { gap:6px; } .troca div { padding:8px; } .troca b { font-size:13px; } }
-@media print { .abas,.modo,.ferramentas,.btn { display:none; } .nav { position:static; } .vista[hidden] { display:block; } .vista { margin-bottom:26px; } }
+@media print { .abas,.acoes,.ferramentas,.btn { display:none; } .nav { position:static; } .vista[hidden] { display:block; } .vista { margin-bottom:26px; } }
 </style>
 </head>
 <body>
 <header class="nav"><div class="marca"><svg viewBox='0 0 48 40' class='bloco' aria-hidden='true'><rect x='6' y='2' width='12' height='7' rx='2.5'/><rect x='30' y='2' width='12' height='7' rx='2.5'/><rect x='1' y='7' width='46' height='31' rx='6'/><text x='24' y='29' text-anchor='middle'>PC</text></svg><div><strong>Inventário</strong><span>de máquinas</span></div></div>
 <div class="abas" role="tablist"><button class='aba' role='tab' data-vista='painel' aria-controls='v-painel' aria-label='Painel' title='Painel'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='3' width='8' height='8' rx='2'/><rect x='13' y='3' width='8' height='8' rx='2'/><rect x='3' y='13' width='8' height='8' rx='2'/><rect x='13' y='13' width='8' height='8' rx='2'/></svg><span>Painel</span></button><button class='aba' role='tab' data-vista='drivers' aria-controls='v-drivers' aria-label='Drivers' title='Drivers'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='6' y='6' width='12' height='12' rx='2'/><path d='M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4'/></svg><span>Drivers</span><b>3</b></button><button class='aba' role='tab' data-vista='discos' aria-controls='v-discos' aria-label='Discos' title='Discos'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='13' width='18' height='7' rx='2'/><path d='M5 13l2-8h10l2 8M7 16.5h.01'/></svg><span>Discos</span></button><button class='aba' role='tab' data-vista='programas' aria-controls='v-programas' aria-label='Programas' title='Programas'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='4' width='18' height='16' rx='2'/><path d='M3 9h18M7 6.5h.01'/></svg><span>Programas</span></button></div>
-<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro"><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 3v18a9 9 0 0 0 0-18z' fill='currentColor'/></svg></button></header>
+<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema"><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><path d='M4 5h16v12H9l-5 4z'/><path d='M12 8v3M12 14h.01'/></svg><span>Enviar relatório</span></button>
+<button class="acao" id="b-atualizar" title="Procurar versão nova"><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><path d='M12 20V5M5 12l7-7 7 7'/></svg><span>Atualizar</span></button>
+<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro"><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 3v18a9 9 0 0 0 0-18z' fill='currentColor'/></svg></button></div></header>
 <main><div class='vista' role='tabpanel' id='v-painel'>
 <section class='destaque'><div><div class='sobre'>Relatório de 22/12/2026 15:30</div>
 <h1>PC-FINANCEIRO-07</h1><div>Windows 11, usuário maria.souza</div></div>
@@ -137,7 +153,16 @@ footer { max-width:1320px; margin:0 auto; padding:6px 36px 30px; color:var(--mud
 <li>Abra <b>Atualizações de driver</b>, marque os que aparecem acima como <b>Desatualizado</b> e clique em <b>Baixar e instalar</b>.</li>
 <li>Reinicie o computador e rode o inventário de novo para conferir.</li></ol>
 <a class='btn' href='ms-settings:windowsupdate-optionalupdates'>Abrir atualizações opcionais</a></section><div class='filtravel'><div class='ferramentas'><input class='busca' type='search' placeholder='Buscar driver' aria-label='Buscar driver'><button class='chip' data-situacao='' aria-pressed='true'>Todos</button><button class='chip' data-situacao='problema' aria-pressed='false'>Com problema (1)</button><button class='chip' data-situacao='desatualizado' aria-pressed='false'>Desatualizado (2)</button><button class='chip' data-situacao='conferir' aria-pressed='false'>Conferir (1)</button><button class='chip' data-situacao='antigo' aria-pressed='false'>Antigo (1)</button><button class='chip' data-situacao='ok' aria-pressed='false'>Em dia (6)</button></div><div class='cartao tabela' style='margin-top:14px'><table><thead><tr><th>Situação</th><th>Aparelho</th><th>Fabricante</th><th>Instalada</th><th>Disponível</th></tr></thead><tbody><tr data-situacao='problema'><td><span class='etiqueta s-problema'>Com problema</span></td><td>Controlador de Barramento SM<small>PCI\VEN_8086&amp;DEV_A3A3</small></td><td></td><td class='fixo'>sem driver</td><td class='fixo'></td></tr><tr data-situacao='desatualizado'><td><span class='etiqueta s-desatualizado'>Desatualizado</span></td><td>Intel(R) UHD Graphics 630</td><td><a href='https://www.intel.com/content/www/us/en/support/detect.html' target='_blank' rel='noopener'>Intel Corporation</a></td><td class='fixo'>27.20.100.9466<small>20/04/2021</small></td><td class='fixo'>31.0.101.2111<small>18/07/2022</small></td></tr><tr data-situacao='desatualizado'><td><span class='etiqueta s-desatualizado'>Desatualizado</span></td><td>Realtek PCIe GbE Family Controller</td><td>Realtek</td><td class='fixo'>10.45.928.2020<small>28/09/2020</small></td><td class='fixo'>10.68.815.2023<small>15/08/2023</small></td></tr><tr data-situacao='conferir'><td><span class='etiqueta s-conferir'>Conferir</span></td><td>Firmware do Sistema<small>UEFI\RES_1</small></td><td>Dell Inc.</td><td class='fixo'>2.4.0<small>10/05/2021</small></td><td class='fixo'>2.21.0<small>12/03/2024</small></td></tr><tr data-situacao='antigo'><td><span class='etiqueta s-antigo'>Antigo</span></td><td>Realtek High Definition Audio</td><td>Realtek Semiconductor Corp.</td><td class='fixo'>6.0.9132.1<small>23/03/2021</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>HID Keyboard Device</td><td>Microsoft</td><td class='fixo'>10.0.22621.1<small>21/06/2006</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>HP LaserJet M404</td><td>HP</td><td class='fixo'>20.115.0.23179<small>18/06/2024</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz</td><td>Microsoft</td><td class='fixo'>10.0.22621.819<small>21/04/2009</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Intel(R) Management Engine Interface</td><td><a href='https://www.intel.com/content/www/us/en/support/detect.html' target='_blank' rel='noopener'>Intel</a></td><td class='fixo'>2406.5.5.0<small>08/02/2024</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Monitor Genérico PnP</td><td>Microsoft</td><td class='fixo'>10.0.22621.1<small>21/06/2006</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Samsung SSD 870 EVO 250GB</td><td>Microsoft</td><td class='fixo'>10.0.22621.1<small>21/06/2006</small></td><td class='fixo'></td></tr></tbody></table><p class='nada' hidden>Nenhum driver encontrado com esse filtro.</p></div></div><p>Os drivers da Microsoft costumam mostrar a data 21/06/2006. Isso é padrão do Windows, não quer dizer que estão velhos.</p><p><b>Antigo</b> não é erro: é um driver de vídeo, som, rede ou armazenamento com mais de 3 anos e sem versão nova no Windows Update. Vale conferir no site do fabricante.</p></div><div class='vista' role='tabpanel' id='v-discos'><div class='vista-topo'><h1>Discos</h1><p>Espaço usado em cada unidade. Acima de 90% vira alerta.</p></div><div class='discos'><div class='disco cartao'><div class='disco-topo'><strong>C:\</strong><span class='etiqueta'>94% usado</span></div><div class='barra'><i class='critico' style='width:94.0%'></i></div><p>14,2 GB livres de 237,9 GB</p></div><div class='disco cartao'><div class='disco-topo'><strong>D:\</strong><span class='etiqueta'>56,8% usado</span></div><div class='barra'><i class='ok' style='width:56.8%'></i></div><p>402,7 GB livres de 931,5 GB</p></div></div></div><div class='vista' role='tabpanel' id='v-programas'><div class='vista-topo'><h1>Programas</h1><p>10 programas instalados.</p></div><div class='filtravel'><div class='ferramentas'><input class='busca' type='search' placeholder='Buscar programa' aria-label='Buscar programa'></div><div class='cartao tabela' style='margin-top:14px'><table><thead><tr><th>Nome</th><th>Versão</th><th>Fabricante</th></tr></thead><tbody><tr><td>7-Zip 24.08</td><td>24.08</td><td>Igor Pavlov</td></tr><tr><td>Adobe Acrobat Reader</td><td>24.005</td><td>Adobe</td></tr><tr><td>AnyDesk</td><td>9.0.1</td><td>AnyDesk Software</td></tr><tr><td>Google Chrome</td><td>131.0.6778</td><td>Google LLC</td></tr><tr><td>Microsoft 365 Apps</td><td>16.0.18129</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Edge</td><td>131.0.2903</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Teams</td><td>24295.605</td><td>Microsoft Corporation</td></tr><tr><td>Notepad++</td><td>8.7.1</td><td>Notepad++ Team</td></tr><tr><td>Python 3.12.8</td><td>3.12.8</td><td>Python Software Foundation</td></tr><tr><td>VLC media player</td><td>3.0.21</td><td>VideoLAN</td></tr></tbody></table><p class='nada' hidden>Nenhum programa encontrado com esse filtro.</p></div></div></div></main>
-<footer>Gerado pelo Inventário de Máquinas, github.com/harryson012/inventario-de-maquinas</footer>
+<dialog id="d-atualizar"><h2>Atualizar o programa</h2><p>Versão instalada: <b>1.3.0</b></p>
+<p id="t-atualizar" role="status"></p><div class="barra" id="barra-atualizar" hidden><i class="ok" style="width:0"></i></div>
+<div class="botoes"><button class="btn claro" data-fechar>Fechar</button><button class="btn" id="instalar" hidden>Atualizar agora</button></div></dialog>
+<dialog id="d-relatorio"><h2>Enviar relatório</h2><div id="form-relatorio"><label for="descricao">O que aconteceu?</label>
+<textarea id="descricao" maxlength="1500" placeholder="Ex.: o driver de vídeo aparece como desatualizado, mas acabei de atualizar"></textarea>
+<p style="margin-top:12px">O relatório fica <b>público</b> no GitHub do projeto e pede uma conta do GitHub. Vão junto o modelo da placa-mãe, a versão do Windows
+e os drivers pendentes. Nome do computador, usuário e IP não vão.</p></div>
+<p id="t-relatorio" role="status"></p><img id="foto" alt="Print que será enviado" hidden>
+<div class="botoes"><button class="btn claro" data-fechar>Fechar</button><button class="btn" id="enviar">Continuar no GitHub</button></div></dialog>
+<footer>Inventário de Máquinas 1.3.0, github.com/harryson012/inventario-de-maquinas</footer>
 <script>
 (function () {
   var raiz = document.documentElement, abas = [].slice.call(document.querySelectorAll('.aba'));
@@ -174,6 +199,73 @@ footer { max-width:1320px; margin:0 auto; padding:6px 36px 30px; color:var(--mud
       chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); }); filtrar();
     }); });
   });
+})();
+</script>
+<script>
+(function () {
+  var ligado = location.protocol === 'http:', base = location.pathname, el = function (i) { return document.getElementById(i); };
+  var PAGINA = 'https://github.com/harryson012/inventario-de-maquinas/releases/latest';
+  function chamar(acao, dados) {
+    return fetch(base + acao, { method: 'POST', body: JSON.stringify(dados || {}) }).then(
+      function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'erro'); return j; }); },
+      function () { throw new Error('o programa foi fechado. Abra o InventarioDeMaquinas.exe de novo.'); });
+  }
+  function fechado(caixa, texto) { caixa.textContent = texto; }
+  document.querySelectorAll('[data-fechar]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+
+  // Atualizar
+  var bAtu = el('b-atualizar'), tAtu = el('t-atualizar'), instalar = el('instalar'), nova = '';
+  function mostrarVersao(v) {
+    nova = v.nova ? v.versao : '';
+    if (nova) { bAtu.classList.add('nova'); bAtu.querySelector('span').textContent = 'Atualizar para ' + nova; bAtu.title = 'Atualizar para ' + nova; }
+  }
+  if (ligado) chamar('versao').then(mostrarVersao, function () {});
+  bAtu.addEventListener('click', function () {
+    el('d-atualizar').showModal(); instalar.hidden = true;
+    if (!ligado) { tAtu.innerHTML = 'Este é um relatório salvo. Para atualizar, abra o programa ou baixe em <a href="' + PAGINA + '" target="_blank" rel="noopener">GitHub</a>.'; return; }
+    fechado(tAtu, 'Procurando versão nova...');
+    chamar('versao').then(function (v) {
+      mostrarVersao(v);
+      if (!nova) return fechado(tAtu, 'Você já está na versão mais nova.');
+      fechado(tAtu, 'A versão ' + nova + ' está disponível. O programa baixa, instala e abre de novo sozinho.'); instalar.hidden = false;
+    }).catch(function (e) { fechado(tAtu, 'Não deu para procurar: ' + e.message); });
+  });
+  function acompanhar() {
+    chamar('progresso').then(function (s) {
+      el('barra-atualizar').firstChild.style.width = s.pct + '%';
+      if (s.fase === 'baixando') { fechado(tAtu, 'Baixando: ' + s.pct + '%'); return setTimeout(acompanhar, 400); }
+      el('barra-atualizar').hidden = true;
+      if (s.fase === 'pronto') return fechado(tAtu, 'Versão ' + s.mensagem + ' instalada. O programa vai abrir de novo em outra janela. Pode fechar esta.');
+      if (s.fase === 'em-dia') return fechado(tAtu, 'Você já está na versão mais nova.');
+      fechado(tAtu, 'Não deu para atualizar: ' + s.mensagem); instalar.hidden = false;
+    }).catch(function (e) { el('barra-atualizar').hidden = true; fechado(tAtu, 'Não deu para acompanhar: ' + e.message); });
+  }
+  instalar.addEventListener('click', function () {
+    instalar.hidden = true; el('barra-atualizar').hidden = false; fechado(tAtu, 'Começando...');
+    chamar('atualizar').then(acompanhar, function (e) { el('barra-atualizar').hidden = true; fechado(tAtu, 'Não deu para atualizar: ' + e.message); });
+  });
+
+  // Enviar relatório
+  var enviar = el('enviar'), tRel = el('t-relatorio'), foto = el('foto');
+  el('b-relatorio').addEventListener('click', function () {
+    el('d-relatorio').showModal(); foto.hidden = true; el('form-relatorio').hidden = !ligado; enviar.hidden = !ligado;
+    if (!ligado) return fechado(tRel, 'Este é um relatório salvo. Para enviar um problema, abra o programa e use este botão por lá.');
+    enviar.disabled = true; fechado(tRel, 'Tirando o print...');
+    var aba = document.querySelector('.aba[aria-selected=true]').dataset.vista;
+    chamar('print', { vista: aba }).then(function () {
+      foto.src = base + 'print.png?' + Date.now(); foto.hidden = false; fechado(tRel, 'Este é o print que vai junto:');
+    }).catch(function (e) { fechado(tRel, 'O relatório vai sem print: ' + e.message); }).then(function () { enviar.disabled = false; });
+  });
+  enviar.addEventListener('click', function () {
+    enviar.disabled = true;
+    chamar('relatorio', { descricao: el('descricao').value }).then(function (r) {
+      el('form-relatorio').hidden = true; foto.hidden = true; enviar.hidden = true;
+      fechado(tRel, r.copiado ? 'O GitHub abriu no navegador e o print já está copiado. Clique abaixo de "Print", aperte Ctrl+V, espere a imagem carregar e clique em Create.'
+        : 'O GitHub abriu no navegador com o texto pronto, mas não deu para copiar o print. Clique em Create para enviar.');
+    }).catch(function (e) { enviar.disabled = false; fechado(tRel, 'Não deu para enviar: ' + e.message); });
+  });
+
+  var novidades = el('d-novidades'); if (novidades && ligado) novidades.showModal();
 })();
 </script>
 </body>

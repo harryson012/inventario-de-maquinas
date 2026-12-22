@@ -33,6 +33,13 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 O programa só avisa, não instala nada. A consulta precisa de internet e pode levar alguns minutos. Alguns fabricantes (NVIDIA, AMD e Intel, por exemplo) lançam versões no próprio site antes de chegarem ao Windows Update, e essas o programa não enxerga. Se a consulta falhar, o relatório avisa em vez de dizer que está tudo em dia.
 
+## Botões do programa
+
+- **Atualizar:** procura a versão nova no GitHub, baixa, confere o arquivo, instala e reabre o programa.
+- **Enviar relatório:** tira um print do inventário (não da área de trabalho), copia e abre uma [issue](https://github.com/harryson012/inventario-de-maquinas/issues) já preenchida. É só colar o print com Ctrl+V e criar. O texto e o print saem sem nome do computador, usuário e IP, porque as issues são públicas.
+
+Os botões funcionam enquanto a janela do programa está aberta. Num relatório salvo, eles só explicam o que fazer.
+
 ## Relatórios gerados
 
 - `NOME-DA-MAQUINA.json`: tudo o que foi coletado, para usar em outros programas.
@@ -85,6 +92,9 @@ inventario/
   coleta.py      lê as informações da máquina (psutil, platform, winreg)
   drivers.py     lê os drivers e consulta o Windows Update (PowerShell)
   relatorio.py   transforma o inventário em JSON, CSV e HTML e calcula os alertas
+  atualizar.py   procura e instala a versão nova do .exe
+  enviar.py      print e relatório de problema
+  servidor.py    liga os botões da página ao programa (só neste computador)
   visual.py      aparência do relatório (CSS, ícones e abas)
   __main__.py    linha de comando (python -m inventario)
 executavel.py    ponto de entrada do .exe (PyInstaller)

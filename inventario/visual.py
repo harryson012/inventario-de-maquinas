@@ -32,6 +32,10 @@ button,input { font:inherit; color:inherit; } button { cursor:pointer; }
 .aba:hover { background:rgba(255,255,255,.45); }
 .aba[aria-selected=true] { background:#fff; border-color:#1b1d2e; box-shadow:3px 3px 0 #1b1d2e; transform:translate(-1px,-1px); }
 .aba b { background:#e8322a; color:#fff; border:2px solid #1b1d2e; border-radius:99px; padding:0 7px; font-size:12px; }
+.acoes { display:flex; gap:10px; }
+.acao { display:flex; align-items:center; gap:8px; height:40px; padding:0 14px; border:2.5px solid #1b1d2e; border-radius:12px; background:#fff;
+  font-weight:800; white-space:nowrap; }
+.acao.nova { background:#e8322a; color:#fff; box-shadow:3px 3px 0 #1b1d2e; }
 .modo { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; border:2.5px solid #1b1d2e; background:#fff; }
 
 main { max-width:1320px; margin:0 auto; padding:28px 36px 20px; }
@@ -104,13 +108,23 @@ tr:last-child td { border-bottom:0; } td small { color:var(--mudo); display:bloc
 td a { color:inherit; font-weight:700; }
 td.fixo { white-space:nowrap; }
 .nada { padding:18px; margin:0; color:var(--texto-2); font-weight:600; }
+dialog { width:min(620px,calc(100vw - 32px)); max-height:calc(100vh - 40px); overflow:auto; padding:24px; color:var(--texto); background:var(--superficie);
+  border:3px solid var(--tinta); border-radius:14px; box-shadow:8px 8px 0 var(--tinta); }
+dialog::backdrop { background:rgba(10,10,20,.55); }
+dialog h2 { font-size:20px; margin-bottom:10px; } dialog p, dialog ul { margin:0 0 14px; } dialog label { font-weight:800; display:block; margin-bottom:6px; }
+dialog textarea { width:100%; min-height:96px; padding:10px 12px; font:inherit; color:inherit; background:var(--superficie-2); border:2px solid var(--tinta); border-radius:10px; resize:vertical; }
+dialog img { display:block; width:100%; max-height:230px; object-fit:cover; object-position:top; border:2px solid var(--tinta); border-radius:10px; margin:14px 0 6px; }
+.botoes { display:flex; justify-content:flex-end; gap:12px; margin-top:6px; } .btn.claro { background:var(--superficie); color:var(--texto); }
+.btn:disabled { opacity:.5; pointer-events:none; }
+[hidden] { display:none !important; }
 footer { max-width:1320px; margin:0 auto; padding:6px 36px 30px; color:var(--mudo); font-size:12.5px; }
 
+@media (max-width:1240px) { .acao span { display:none; } .acao { padding:0 10px; } }
 @media (max-width:1080px) { .aba span { display:none; } .numeros { grid-template-columns:1fr 1fr; } .duas { grid-template-columns:1fr; } }
 @media (max-width:640px) { .nav { padding:10px 14px; gap:10px; flex-wrap:wrap; } main { padding:18px 16px; } .abas { order:3; margin:0; } .aba { padding:8px 11px; }
-  .modo { margin-left:auto; } .destaque { flex-direction:column; align-items:flex-start; padding:24px 22px; } .numeros,.pecas,.discos { grid-template-columns:1fr; }
+  .acoes { margin-left:auto; } .destaque { flex-direction:column; align-items:flex-start; padding:24px 22px; } .numeros,.pecas,.discos { grid-template-columns:1fr; }
   .troca { gap:6px; } .troca div { padding:8px; } .troca b { font-size:13px; } }
-@media print { .abas,.modo,.ferramentas,.btn { display:none; } .nav { position:static; } .vista[hidden] { display:block; } .vista { margin-bottom:26px; } }
+@media print { .abas,.acoes,.ferramentas,.btn { display:none; } .nav { position:static; } .vista[hidden] { display:block; } .vista { margin-bottom:26px; } }
 """
 
 SCRIPT = """
@@ -152,6 +166,74 @@ SCRIPT = """
 })();
 """
 
+SCRIPT_BOTOES = """
+(function () {
+  var ligado = location.protocol === 'http:', base = location.pathname, el = function (i) { return document.getElementById(i); };
+  var PAGINA = 'https://github.com/harryson012/inventario-de-maquinas/releases/latest';
+  function chamar(acao, dados) {
+    return fetch(base + acao, { method: 'POST', body: JSON.stringify(dados || {}) }).then(
+      function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'erro'); return j; }); },
+      function () { throw new Error('o programa foi fechado. Abra o InventarioDeMaquinas.exe de novo.'); });
+  }
+  function fechado(caixa, texto) { caixa.textContent = texto; }
+  document.querySelectorAll('[data-fechar]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+
+  // Atualizar
+  var bAtu = el('b-atualizar'), tAtu = el('t-atualizar'), instalar = el('instalar'), nova = '';
+  function mostrarVersao(v) {
+    nova = v.nova ? v.versao : '';
+    if (nova) { bAtu.classList.add('nova'); bAtu.querySelector('span').textContent = 'Atualizar para ' + nova; bAtu.title = 'Atualizar para ' + nova; }
+  }
+  if (ligado) chamar('versao').then(mostrarVersao, function () {});
+  bAtu.addEventListener('click', function () {
+    el('d-atualizar').showModal(); instalar.hidden = true;
+    if (!ligado) { tAtu.innerHTML = 'Este é um relatório salvo. Para atualizar, abra o programa ou baixe em <a href="' + PAGINA + '" target="_blank" rel="noopener">GitHub</a>.'; return; }
+    fechado(tAtu, 'Procurando versão nova...');
+    chamar('versao').then(function (v) {
+      mostrarVersao(v);
+      if (!nova) return fechado(tAtu, 'Você já está na versão mais nova.');
+      fechado(tAtu, 'A versão ' + nova + ' está disponível. O programa baixa, instala e abre de novo sozinho.'); instalar.hidden = false;
+    }).catch(function (e) { fechado(tAtu, 'Não deu para procurar: ' + e.message); });
+  });
+  function acompanhar() {
+    chamar('progresso').then(function (s) {
+      el('barra-atualizar').firstChild.style.width = s.pct + '%';
+      if (s.fase === 'baixando') { fechado(tAtu, 'Baixando: ' + s.pct + '%'); return setTimeout(acompanhar, 400); }
+      el('barra-atualizar').hidden = true;
+      if (s.fase === 'pronto') return fechado(tAtu, 'Versão ' + s.mensagem + ' instalada. O programa vai abrir de novo em outra janela. Pode fechar esta.');
+      if (s.fase === 'em-dia') return fechado(tAtu, 'Você já está na versão mais nova.');
+      fechado(tAtu, 'Não deu para atualizar: ' + s.mensagem); instalar.hidden = false;
+    }).catch(function (e) { el('barra-atualizar').hidden = true; fechado(tAtu, 'Não deu para acompanhar: ' + e.message); });
+  }
+  instalar.addEventListener('click', function () {
+    instalar.hidden = true; el('barra-atualizar').hidden = false; fechado(tAtu, 'Começando...');
+    chamar('atualizar').then(acompanhar, function (e) { el('barra-atualizar').hidden = true; fechado(tAtu, 'Não deu para atualizar: ' + e.message); });
+  });
+
+  // Enviar relatório
+  var enviar = el('enviar'), tRel = el('t-relatorio'), foto = el('foto');
+  el('b-relatorio').addEventListener('click', function () {
+    el('d-relatorio').showModal(); foto.hidden = true; el('form-relatorio').hidden = !ligado; enviar.hidden = !ligado;
+    if (!ligado) return fechado(tRel, 'Este é um relatório salvo. Para enviar um problema, abra o programa e use este botão por lá.');
+    enviar.disabled = true; fechado(tRel, 'Tirando o print...');
+    var aba = document.querySelector('.aba[aria-selected=true]').dataset.vista;
+    chamar('print', { vista: aba }).then(function () {
+      foto.src = base + 'print.png?' + Date.now(); foto.hidden = false; fechado(tRel, 'Este é o print que vai junto:');
+    }).catch(function (e) { fechado(tRel, 'O relatório vai sem print: ' + e.message); }).then(function () { enviar.disabled = false; });
+  });
+  enviar.addEventListener('click', function () {
+    enviar.disabled = true;
+    chamar('relatorio', { descricao: el('descricao').value }).then(function (r) {
+      el('form-relatorio').hidden = true; foto.hidden = true; enviar.hidden = true;
+      fechado(tRel, r.copiado ? 'O GitHub abriu no navegador e o print já está copiado. Clique abaixo de "Print", aperte Ctrl+V, espere a imagem carregar e clique em Create.'
+        : 'O GitHub abriu no navegador com o texto pronto, mas não deu para copiar o print. Clique em Create para enviar.');
+    }).catch(function (e) { enviar.disabled = false; fechado(tRel, 'Não deu para enviar: ' + e.message); });
+  });
+
+  var novidades = el('d-novidades'); if (novidades && ligado) novidades.showModal();
+})();
+"""
+
 # Roda antes de a página aparecer, para não piscar no modo errado.
 SCRIPT_MODO = """
 (function () { var m; try { m = localStorage.getItem('modo'); } catch (e) {}
@@ -171,6 +253,7 @@ _ICONES = {
     "atualizar": "<path d='M12 20V5M5 12l7-7 7 7'/>",
     "memoria": "<rect x='2' y='7' width='20' height='10' rx='2'/><path d='M7 7v5M12 7v5M17 7v5M6 17v3M18 17v3'/>",
     "certo": "<path d='M4 13l5 5L20 6'/>",
+    "enviar": "<path d='M4 5h16v12H9l-5 4z'/><path d='M12 8v3M12 14h.01'/>",
     "seta": "<path d='M4 12h15M13 6l6 6-6 6'/>",
     "modo": "<circle cx='12' cy='12' r='9'/><path d='M12 3v18a9 9 0 0 0 0-18z' fill='currentColor'/>",
 }
