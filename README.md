@@ -70,6 +70,19 @@ Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informa
 
 Cada versão é publicada pelo GitHub Actions: na aba **Actions**, o fluxo **Publicar versão** roda os testes, gera o .exe com PyInstaller e cria a versão com o .exe anexado (veja `.github/workflows/release.yml`).
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Assinatura de código gratuita da SignPath.io, com certificado da SignPath Foundation. Ainda não está ativa: até a SignPath aprovar o projeto, o `InventarioDeMaquinas.exe` sai sem assinatura. Só o .exe gerado pelo GitHub Actions a partir deste repositório será assinado.
+
+- **Committers and reviewers:** [harryson012](https://github.com/harryson012)
+- **Approvers:** [harryson012](https://github.com/harryson012)
+
+**Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. It contacts Windows Update to compare drivers and GitHub to check for new versions of itself.
+
+Detalhes em [CODE_SIGNING.md](CODE_SIGNING.md) e na [política de privacidade](PRIVACIDADE.md).
+
 ## Como usar pelo código
 
 Precisa do Python 3.10 ou mais novo.
