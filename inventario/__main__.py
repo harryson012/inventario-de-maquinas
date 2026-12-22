@@ -1,6 +1,8 @@
 """Ponto de entrada: python -m inventario"""
 
 import argparse
+import os
+import subprocess
 import sys
 import webbrowser
 from pathlib import Path
@@ -20,13 +22,18 @@ def main(argv=None):
                         help="formatos separados por vírgula (padrão: json,csv,html)")
     parser.add_argument("--abrir", action="store_true",
                         help="abre o relatório HTML no navegador no final")
+    parser.add_argument("--sem-internet", action="store_true",
+                        help="não consulta o Windows Update (mais rápido, mas não acha driver desatualizado)")
     args = parser.parse_args(argv)
 
     pasta = Path(args.saida)
     pasta.mkdir(parents=True, exist_ok=True)
     formatos = {f.strip().lower() for f in args.formatos.split(",")}
 
-    inv = coletar_tudo()
+    print("Coletando os dados da máquina...")
+    if sys.platform == "win32" and not args.sem_internet:
+        print("A consulta de drivers no Windows Update pode levar alguns minutos.", flush=True)
+    inv = coletar_tudo(consultar_internet=not args.sem_internet)
     nome = inv["sistema"]["maquina"]
 
     if "json" in formatos:
@@ -39,10 +46,26 @@ def main(argv=None):
     print(f"Inventário de {nome} salvo em {pasta.resolve()}")
     for aviso in alertas(inv):
         print(f"  Atenção: {aviso}")
+    if inv["drivers"]["mensagem"]:
+        print(f"  Drivers: {inv['drivers']['mensagem']}")
 
     if args.abrir and "html" in formatos:
-        webbrowser.open((pasta / f"{nome}.html").resolve().as_uri())
+        abrir_relatorio(pasta / f"{nome}.html")
     return 0
+
+
+def abrir_relatorio(caminho):
+    """Abre o relatório numa janela própria do Edge, sem abas. Sem Edge, usa o navegador padrão."""
+    endereco = Path(caminho).resolve().as_uri()
+    for variavel in ("ProgramFiles(x86)", "ProgramFiles"):
+        edge = Path(os.environ.get(variavel, "")) / "Microsoft/Edge/Application/msedge.exe"
+        if sys.platform == "win32" and edge.is_file():
+            try:
+                subprocess.Popen([str(edge), f"--app={endereco}", "--window-size=1320,880"])
+                return
+            except OSError:
+                break
+    webbrowser.open(endereco)
 
 
 def rodar_executavel():

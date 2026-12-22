@@ -13,6 +13,10 @@ INVENTARIO_FALSO = {
     "rede": [{"placa": "Ethernet", "ip": "192.168.0.10"}],
     "programas": [{"nome": "Google Chrome", "versao": "131.0", "fabricante": "Google LLC"},
                   {"nome": "<script>", "versao": "1", "fabricante": "teste"}],
+    "drivers": {"verificacao": "ok", "mensagem": "", "lista": [
+        {"dispositivo": "Intel UHD Graphics 630", "classe": "Display", "fabricante": "Intel Corporation",
+         "versao": "27.20.100.9466", "data": "2021-04-20", "situacao": "desatualizado",
+         "versao_nova": "31.0.101.2111", "data_nova": "2022-07-18", "tem_atualizacao": True, "detalhe": ""}]},
 }
 
 
@@ -50,3 +54,31 @@ def test_csv_acrescenta_maquinas_no_mesmo_arquivo(tmp_path):
     with arquivo.open(encoding="utf-8-sig") as f:
         linhas = list(csv.DictReader(f, delimiter=";"))
     assert len(linhas) == 2
+
+
+def test_driver_desatualizado_aparece_no_alerta_no_html_e_no_csv():
+    assert "Driver desatualizado: Intel UHD Graphics 630" in alertas(INVENTARIO_FALSO)
+    pagina = gerar_html(INVENTARIO_FALSO)
+    assert "27.20.100.9466" in pagina and "31.0.101.2111" in pagina
+    assert linha_resumo(INVENTARIO_FALSO)["drivers_desatualizados"] == 1
+
+
+def test_sem_consulta_nao_diz_que_esta_em_dia():
+    inv = dict(INVENTARIO_FALSO, drivers={"verificacao": "falhou", "mensagem": "Sem internet",
+               "lista": [dict(INVENTARIO_FALSO["drivers"]["lista"][0], situacao="ok", tem_atualizacao=False)]})
+    pagina = gerar_html(inv)
+    assert "Sem internet" in pagina
+    assert "não tem driver mais novo" not in pagina
+    assert "Em dia" not in pagina and "Não verificado" in pagina
+    assert linha_resumo(inv)["drivers_desatualizados"] == ""
+
+
+def test_csv_de_versao_antiga_ganha_as_colunas_novas(tmp_path):
+    arquivo = tmp_path / "inventario.csv"
+    arquivo.write_text("coletado_em;maquina;qtd_programas\n01/12/2026 10:00;PC-ANTIGO;7\n", encoding="utf-8-sig")
+    salvar_csv(INVENTARIO_FALSO, arquivo)
+    with arquivo.open(encoding="utf-8-sig") as f:
+        linhas = list(csv.DictReader(f, delimiter=";"))
+    assert [l["maquina"] for l in linhas] == ["PC-ANTIGO", "PC-SUPORTE-01"]
+    assert linhas[0]["qtd_programas"] == "7"
+    assert linhas[1]["drivers_desatualizados"] == "1"

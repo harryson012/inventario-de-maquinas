@@ -4,74 +4,175 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inventário de PC-FINANCEIRO-07</title>
+<script>
+(function () { var m; try { m = localStorage.getItem('modo'); } catch (e) {}
+document.documentElement.dataset.modo = m || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro'); })();
+</script>
 <style>
-:root { --fundo:#f4f6fb; --painel:#ffffff; --texto:#1f2937; --suave:#6b7280; --borda:#e5e7eb;
-        --azul:#2563eb; --ok:#16a34a; --atencao:#d97706; --critico:#dc2626; }
-@media (prefers-color-scheme: dark) {
-  :root { --fundo:#0f172a; --painel:#1e293b; --texto:#e5e7eb; --suave:#94a3b8; --borda:#334155; }
-}
-* { box-sizing: border-box; }
-body { margin:0; font-family:"Segoe UI", Roboto, Arial, sans-serif; background:var(--fundo); color:var(--texto); }
-header { background:linear-gradient(135deg,#1e3a8a,#2563eb); color:#fff; padding:28px 40px; }
-header .rotulo { opacity:.8; font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
-header h1 { margin:4px 0 6px; font-size:30px; }
-header .meta { opacity:.9; font-size:14px; }
-main { padding:24px 40px 40px; max-width:1200px; }
-h2 { font-size:18px; margin:28px 0 12px; }
-.alertas { border-radius:10px; padding:14px 18px; margin-top:4px; }
-.alertas.tem { background:#fee2e2; color:#991b1b; border:1px solid #fecaca; }
-.alertas.nenhum { background:#dcfce7; color:#166534; border:1px solid #bbf7d0; }
-.alertas ul { margin:6px 0 0 18px; padding:0; }
-.cards { display:flex; flex-wrap:wrap; gap:14px; }
-.card { background:var(--painel); border:1px solid var(--borda); border-radius:12px; padding:16px 18px;
-        flex:1 1 190px; min-width:190px; }
-.card-titulo { color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
-.card-valor { font-size:22px; font-weight:600; margin:6px 0 4px; }
-.card-detalhe { color:var(--suave); font-size:13px; }
-.barra { background:var(--borda); border-radius:99px; height:8px; margin-top:8px; overflow:hidden; }
-.preenchido { height:8px; border-radius:99px; }
-.preenchido.ok { background:var(--ok); } .preenchido.atencao { background:var(--atencao); }
-.preenchido.critico { background:var(--critico); }
-.disco { background:var(--painel); border:1px solid var(--borda); border-radius:12px; padding:14px 18px; margin-bottom:10px; }
-.disco-topo { display:flex; justify-content:space-between; font-size:14px; }
-.disco-topo span { color:var(--suave); }
-.disco-pct { font-size:12px; margin-top:6px; font-weight:600; }
-.disco-pct.ok { color:var(--ok); } .disco-pct.atencao { color:var(--atencao); } .disco-pct.critico { color:var(--critico); }
-#busca { width:100%; max-width:360px; padding:9px 12px; border:1px solid var(--borda); border-radius:8px;
-         background:var(--painel); color:var(--texto); margin-bottom:10px; font-size:14px; }
-table { width:100%; border-collapse:collapse; background:var(--painel); border:1px solid var(--borda);
-        border-radius:12px; overflow:hidden; font-size:14px; }
-th { text-align:left; background:var(--fundo); color:var(--suave); font-weight:600; font-size:12px;
-     text-transform:uppercase; letter-spacing:.05em; }
-th, td { padding:9px 14px; border-bottom:1px solid var(--borda); }
-.vazio { color:var(--suave); }
-footer { color:var(--suave); font-size:12px; padding:0 40px 30px; }
-@media print { #busca { display:none; } }
+:root { --tinta:#1b1d2e; --amarelo:#ffc928; --vermelho:#e8322a; --laranja:#ff8a00; --verde:#19b36b;
+  --fundo:#fff7e3; --superficie:#fff; --superficie-2:#fff1cc; --texto:#1b1d2e; --texto-2:#34374f; --mudo:#6e6a7c;
+  --titulo:"Segoe UI Black","Segoe UI Variable Display","Arial Black",system-ui,sans-serif; }
+html[data-modo=escuro] { --tinta:#05060c; --vermelho:#e23b32; --fundo:#1c1615; --superficie:#2a2120;
+  --superficie-2:#382c2a; --texto:#f7f1e6; --texto-2:#e2d8cc; --mudo:#b5a89e; color-scheme:dark; }
+* { box-sizing:border-box; }
+body { margin:0; min-height:100vh; font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  color:var(--texto); background:var(--fundo) radial-gradient(color-mix(in srgb,var(--texto) 9%,transparent) 1.2px,transparent 1.3px) 0 0/22px 22px; }
+h1,h2,h3 { margin:0; font-family:var(--titulo); font-weight:900; text-transform:uppercase; letter-spacing:-.01em; }
+button,input { font:inherit; color:inherit; } button { cursor:pointer; }
+:focus-visible { outline:3px solid var(--laranja); outline-offset:2px; }
+.ic { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+
+.nav { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:18px; padding:12px 26px 14px;
+  background:var(--amarelo); color:#1b1d2e; border-bottom:3px solid var(--tinta); }
+.marca { display:flex; align-items:center; gap:10px; }
+.marca strong { display:block; font:900 20px/1.1 var(--titulo); text-transform:uppercase; letter-spacing:-.02em; }
+.marca span { color:#4e4733; font-weight:600; font-size:12.5px; }
+.bloco { width:54px; height:46px; overflow:visible; }
+.bloco rect { fill:#e8322a; stroke:#1b1d2e; stroke-width:2.5; }
+.bloco text { font:900 17px "Segoe UI Black","Arial Black",sans-serif; fill:#fff; }
+.abas { display:flex; gap:8px; margin:0 auto; }
+.aba { display:flex; align-items:center; gap:8px; padding:8px 15px; border-radius:12px; border:2.5px solid transparent;
+  background:none; font-weight:800; white-space:nowrap; }
+.aba:hover { background:rgba(255,255,255,.45); }
+.aba[aria-selected=true] { background:#fff; border-color:#1b1d2e; box-shadow:3px 3px 0 #1b1d2e; transform:translate(-1px,-1px); }
+.aba b { background:#e8322a; color:#fff; border:2px solid #1b1d2e; border-radius:99px; padding:0 7px; font-size:12px; }
+.modo { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; border:2.5px solid #1b1d2e; background:#fff; }
+
+main { max-width:1320px; margin:0 auto; padding:28px 36px 20px; }
+.vista[hidden] { display:none; }
+.vista > * + * { margin-top:22px; }
+.vista-topo h1 { font-size:30px; } .vista-topo p { margin:4px 0 0; color:var(--texto-2); max-width:75ch; }
+.cartao { background:var(--superficie); border:2.5px solid var(--tinta); border-radius:14px; box-shadow:4px 4px 0 var(--tinta); padding:20px; }
+.cartao h3 { font-size:14px; letter-spacing:.02em; margin-bottom:14px; }
+
+.destaque { position:relative; display:flex; align-items:center; justify-content:space-between; gap:28px; padding:32px 36px;
+  background:var(--vermelho); color:#fff; border:3px solid var(--tinta); border-radius:14px; box-shadow:6px 6px 0 var(--tinta); }
+.destaque .sobre { font-weight:700; font-size:13px; }
+.destaque h1 { font-size:clamp(28px,4vw,42px); line-height:1.1; margin:4px 0 8px; overflow-wrap:anywhere; }
+.selo { flex:none; text-align:center; background:var(--amarelo); color:#1b1d2e; border:3px solid var(--tinta); border-radius:14px;
+  box-shadow:4px 4px 0 var(--tinta); padding:14px 24px; transform:rotate(-2deg); font-weight:700; }
+.selo b { display:block; font:900 44px/1 var(--titulo); }
+
+.numeros { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+.numero { display:grid; grid-template-columns:auto 1fr; column-gap:14px; align-items:center; padding:16px 18px; text-align:left; }
+.numero .caixa { grid-row:span 2; display:grid; place-items:center; width:46px; height:46px; border-radius:12px; border:2.5px solid var(--tinta); }
+.numero strong { font:900 26px/1.1 var(--titulo); } .numero > span:last-child { color:var(--texto-2); }
+.c-verm { background:var(--vermelho); color:#fff; } .c-lar { background:var(--laranja); color:#1b1d2e; }
+.c-verd { background:var(--verde); color:#1b1d2e; } .c-ama { background:var(--amarelo); color:#1b1d2e; }
+
+.duas { display:grid; grid-template-columns:1.25fr 1fr; gap:22px; align-items:start; }
+.lista { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+.lista li { display:flex; gap:12px; align-items:center; padding:10px 14px; border:2px solid var(--tinta); border-radius:10px;
+  background:var(--superficie-2); font-weight:600; overflow-wrap:anywhere; }
+.lista .ponto { width:14px; height:14px; border-radius:4px; border:2px solid var(--tinta); flex:none; }
+dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:9px 18px; }
+dt { color:var(--mudo); font-weight:600; } dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+
+.barra { height:16px; border:2px solid var(--tinta); border-radius:99px; background:var(--superficie-2); overflow:hidden; }
+.barra i { display:block; height:100%; border-right:2px solid var(--tinta); }
+.ok { background:var(--verde); } .atencao { background:var(--amarelo); } .critico { background:var(--vermelho); }
+.discos { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:20px; }
+.disco-topo { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:12px; }
+.disco-topo strong { font:900 24px/1 var(--titulo); } .disco p { margin:10px 0 0; color:var(--texto-2); }
+
+.etiqueta { display:inline-block; padding:2px 10px; border:2px solid var(--tinta); border-radius:99px; font-weight:800; font-size:12px;
+  white-space:nowrap; background:var(--superficie); color:var(--texto); }
+.s-problema { background:var(--vermelho); color:#fff; } .s-desatualizado { background:var(--laranja); color:#1b1d2e; }
+.s-antigo { background:var(--amarelo); color:#1b1d2e; } .s-ok { background:var(--verde); color:#1b1d2e; }
+
+.aviso { display:flex; gap:14px; align-items:center; padding:14px 18px; border:2.5px solid var(--tinta); border-radius:14px;
+  box-shadow:4px 4px 0 var(--tinta); background:var(--superficie); font-weight:600; }
+.aviso .ic { width:26px; height:26px; } .aviso.bom { background:var(--verde); color:#1b1d2e; } .aviso.duvida { background:var(--amarelo); color:#1b1d2e; }
+.pecas { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:18px; }
+.peca { padding:16px 18px; } .peca.s-t-problema { border-top:9px solid var(--vermelho); } .peca.s-t-desatualizado { border-top:9px solid var(--laranja); }
+.peca h2 { font:800 16px/1.3 "Segoe UI",system-ui,sans-serif; text-transform:none; margin:8px 0 10px; letter-spacing:0; overflow-wrap:anywhere; }
+.troca { display:flex; align-items:center; gap:10px; }
+.troca div { flex:1; min-width:0; padding:8px 12px; border:2px solid var(--tinta); border-radius:10px; background:var(--superficie-2); overflow-wrap:anywhere; }
+.troca div:last-child { background:var(--verde); color:#1b1d2e; } .troca small { display:block; } .troca b { font-size:15px; }
+.peca p { margin:0 0 10px; color:var(--texto-2); }
+.passos { margin:0; padding-left:20px; display:grid; gap:6px; }
+.btn { display:inline-flex; align-items:center; gap:8px; margin-top:14px; padding:9px 16px; background:var(--vermelho); color:#fff; text-decoration:none;
+  border:2.5px solid var(--tinta); border-radius:10px; box-shadow:3px 3px 0 var(--tinta); font-weight:800; }
+.btn:hover { transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--tinta); } .btn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--tinta); }
+
+.ferramentas { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.busca { flex:1 1 260px; max-width:380px; padding:9px 14px; border:2px solid var(--tinta); border-radius:10px; background:var(--superficie); }
+.chip { padding:6px 14px; border:2px solid var(--tinta); border-radius:99px; background:var(--superficie); font-weight:700; }
+.chip[aria-pressed=true] { background:var(--vermelho); color:#fff; }
+.tabela { padding:0; overflow:auto; } table { width:100%; border-collapse:collapse; }
+th { text-align:left; background:var(--amarelo); color:#1b1d2e; font-weight:900; padding:11px 16px; border-bottom:2.5px solid var(--tinta); }
+td { padding:10px 16px; border-bottom:2px solid color-mix(in srgb,var(--texto) 13%,transparent); overflow-wrap:anywhere; }
+tr:last-child td { border-bottom:0; } td small { color:var(--mudo); display:block; }
+td a { color:inherit; font-weight:700; }
+td.fixo { white-space:nowrap; }
+.nada { padding:18px; margin:0; color:var(--texto-2); font-weight:600; }
+footer { max-width:1320px; margin:0 auto; padding:6px 36px 30px; color:var(--mudo); font-size:12.5px; }
+
+@media (max-width:1080px) { .aba span { display:none; } .numeros { grid-template-columns:1fr 1fr; } .duas { grid-template-columns:1fr; } }
+@media (max-width:640px) { .nav { padding:10px 14px; gap:10px; flex-wrap:wrap; } main { padding:18px 16px; } .abas { order:3; margin:0; } .aba { padding:8px 11px; }
+  .modo { margin-left:auto; } .destaque { flex-direction:column; align-items:flex-start; padding:24px 22px; } .numeros,.pecas,.discos { grid-template-columns:1fr; }
+  .troca { gap:6px; } .troca div { padding:8px; } .troca b { font-size:13px; } }
+@media print { .abas,.modo,.ferramentas,.btn { display:none; } .nav { position:static; } .vista[hidden] { display:block; } .vista { margin-bottom:26px; } }
 </style>
 </head>
 <body>
-<header>
-  <div class="rotulo">Inventário de Máquinas</div>
-  <h1>PC-FINANCEIRO-07</h1>
-  <div class="meta">Usuário maria.souza · Ligado desde 22/12/2026 08:02 · Coletado em 22/12/2026 15:30</div>
-</header>
-<main>
-  <div class='alertas tem'><strong>Atenção</strong><ul><li>Disco C:\ com 94.0% de uso</li><li>Pouca memória RAM: 7.8 GB</li></ul></div>
-  <h2>Resumo</h2>
-  <div class="cards"><div class='card'><div class='card-titulo'>Sistema</div><div class='card-valor'>Windows 11</div><div class='card-detalhe'>Build 10.0.22631</div></div><div class='card'><div class='card-titulo'>Processador</div><div class='card-valor'>12 núcleos</div><div class='card-detalhe'>Intel Core i5-10400 @ 2.90GHz</div></div><div class='card'><div class='card-titulo'>Memória RAM</div><div class='card-valor'>7.8 GB</div><div class='card-detalhe'>81.0% em uso<div class='barra'><div class='preenchido atencao' style='width:81.0%'></div></div></div></div><div class='card'><div class='card-titulo'>Rede</div><div class='card-valor'>1 placa(s)</div><div class='card-detalhe'>192.168.0.47</div></div><div class='card'><div class='card-titulo'>Programas</div><div class='card-valor'>10</div><div class='card-detalhe'>instalados</div></div></div>
-  <h2>Discos</h2>
-  <div class='disco'><div class='disco-topo'><strong>C:\</strong><span>14.2 GB livres de 237.9 GB</span></div><div class='barra'><div class='preenchido critico' style='width:94.0%'></div></div><div class='disco-pct critico'>94.0% usado</div></div><div class='disco'><div class='disco-topo'><strong>D:\</strong><span>402.7 GB livres de 931.5 GB</span></div><div class='barra'><div class='preenchido ok' style='width:56.8%'></div></div><div class='disco-pct ok'>56.8% usado</div></div>
-  <h2>Programas instalados (10)</h2>
-  <input id='busca' type='search' placeholder='Buscar programa...' oninput='filtrar()'><table id='programas'><thead><tr><th>Nome</th><th>Versão</th><th>Fabricante</th></tr></thead><tbody><tr><td>7-Zip 24.08</td><td>24.08</td><td>Igor Pavlov</td></tr><tr><td>Adobe Acrobat Reader</td><td>24.005</td><td>Adobe</td></tr><tr><td>AnyDesk</td><td>9.0.1</td><td>AnyDesk Software</td></tr><tr><td>Google Chrome</td><td>131.0.6778</td><td>Google LLC</td></tr><tr><td>Microsoft 365 Apps</td><td>16.0.18129</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Edge</td><td>131.0.2903</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Teams</td><td>24295.605</td><td>Microsoft Corporation</td></tr><tr><td>Notepad++</td><td>8.7.1</td><td>Notepad++ Team</td></tr><tr><td>Python 3.12.8</td><td>3.12.8</td><td>Python Software Foundation</td></tr><tr><td>VLC media player</td><td>3.0.21</td><td>VideoLAN</td></tr></tbody></table>
-</main>
-<footer>Gerado pelo Inventário de Máquinas · github.com/harryson012/inventario-de-maquinas</footer>
+<header class="nav"><div class="marca"><svg viewBox='0 0 48 40' class='bloco' aria-hidden='true'><rect x='6' y='2' width='12' height='7' rx='2.5'/><rect x='30' y='2' width='12' height='7' rx='2.5'/><rect x='1' y='7' width='46' height='31' rx='6'/><text x='24' y='29' text-anchor='middle'>PC</text></svg><div><strong>Inventário</strong><span>de máquinas</span></div></div>
+<div class="abas" role="tablist"><button class='aba' role='tab' data-vista='painel' aria-controls='v-painel' aria-label='Painel' title='Painel'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='3' width='8' height='8' rx='2'/><rect x='13' y='3' width='8' height='8' rx='2'/><rect x='3' y='13' width='8' height='8' rx='2'/><rect x='13' y='13' width='8' height='8' rx='2'/></svg><span>Painel</span></button><button class='aba' role='tab' data-vista='drivers' aria-controls='v-drivers' aria-label='Drivers' title='Drivers'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='6' y='6' width='12' height='12' rx='2'/><path d='M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4'/></svg><span>Drivers</span><b>3</b></button><button class='aba' role='tab' data-vista='discos' aria-controls='v-discos' aria-label='Discos' title='Discos'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='13' width='18' height='7' rx='2'/><path d='M5 13l2-8h10l2 8M7 16.5h.01'/></svg><span>Discos</span></button><button class='aba' role='tab' data-vista='programas' aria-controls='v-programas' aria-label='Programas' title='Programas'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='4' width='18' height='16' rx='2'/><path d='M3 9h18M7 6.5h.01'/></svg><span>Programas</span></button></div>
+<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro"><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 3v18a9 9 0 0 0 0-18z' fill='currentColor'/></svg></button></header>
+<main><div class='vista' role='tabpanel' id='v-painel'>
+<section class='destaque'><div><div class='sobre'>Relatório de 22/12/2026 15:30</div>
+<h1>PC-FINANCEIRO-07</h1><div>Windows 11, usuário maria.souza</div></div>
+<div class='selo'><b>5</b>pontos de atenção</div></section>
+<section class='numeros'>
+<div class='numero cartao'><span class='caixa c-lar'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><path d='M12 20V5M5 12l7-7 7 7'/></svg></span><strong>2</strong><span>drivers para atualizar</span></div>
+<div class='numero cartao'><span class='caixa c-verm'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3l10 18H2zM12 10v5M12 18h.01'/></svg></span><strong>1</strong><span>drivers com problema</span></div>
+<div class='numero cartao'><span class='caixa c-ama'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='2' y='7' width='20' height='10' rx='2'/><path d='M7 7v5M12 7v5M17 7v5M6 17v3M18 17v3'/></svg></span><strong>7,8 GB</strong><span>81% da memória em uso</span></div>
+<div class='numero cartao'><span class='caixa c-verd'><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='4' width='18' height='16' rx='2'/><path d='M3 9h18M7 6.5h.01'/></svg></span><strong>10</strong><span>programas instalados</span></div>
+</section>
+<div class='duas'><section class='cartao'><h3>O que precisa de atenção</h3><ul class='lista'><li><span class='ponto critico'></span>Disco C:\ com 94% de uso</li><li><span class='ponto critico'></span>Pouca memória RAM: 7,8 GB</li><li><span class='ponto critico'></span>Driver com problema: Controlador de Barramento SM (Sem driver instalado)</li><li><span class='ponto critico'></span>Driver desatualizado: Intel(R) UHD Graphics 630</li><li><span class='ponto critico'></span>Driver desatualizado: Realtek PCIe GbE Family Controller</li></ul></section>
+<section class='cartao'><h3>Ficha da máquina</h3><dl><dt>Sistema</dt><dd>Windows 11</dd><dt>Build</dt><dd>10.0.22631</dd><dt>Processador</dt><dd>Intel Core i5-10400 @ 2.90GHz</dd><dt>Núcleos</dt><dd>12 lógicos</dd><dt>Usuário</dt><dd>maria.souza</dd><dt>Rede</dt><dd>192.168.0.47 (Ethernet)</dd><dt>Ligado desde</dt><dd>22/12/2026 08:02</dd></dl></section></div></div><div class='vista' role='tabpanel' id='v-drivers'><div class='vista-topo'><h1>Drivers</h1><p>Comparação dos drivers instalados com o que o Windows Update oferece para esta máquina.</p></div><div class='pecas'><article class='peca cartao s-t-problema'><span class='etiqueta s-problema'>Com problema</span><h2>Controlador de Barramento SM</h2><p>Sem driver instalado</p><p>O Windows Update não ofereceu driver para este aparelho. Procure no site do fabricante do computador.</p></article><article class='peca cartao s-t-desatualizado'><span class='etiqueta s-desatualizado'>Desatualizado</span><h2>Intel(R) UHD Graphics 630</h2><div class='troca'><div><small>Instalada</small><b>27.20.100.9466<small>20/04/2021</small></b></div><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><path d='M4 12h15M13 6l6 6-6 6'/></svg><div><small>Disponível</small><b>31.0.101.2111<small>18/07/2022</small></b></div></div></article><article class='peca cartao s-t-desatualizado'><span class='etiqueta s-desatualizado'>Desatualizado</span><h2>Realtek PCIe GbE Family Controller</h2><div class='troca'><div><small>Instalada</small><b>10.45.928.2020<small>28/09/2020</small></b></div><svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><path d='M4 12h15M13 6l6 6-6 6'/></svg><div><small>Disponível</small><b>10.68.815.2023<small>15/08/2023</small></b></div></div></article></div><section class='cartao'><h3>Como atualizar</h3><ol class='passos'>
+<li>Nesta máquina, abra <b>Configurações &gt; Windows Update &gt; Opções avançadas &gt; Atualizações opcionais</b>.</li>
+<li>Abra <b>Atualizações de driver</b>, marque os da lista acima e clique em <b>Baixar e instalar</b>.</li>
+<li>Reinicie o computador e rode o inventário de novo para conferir.</li></ol>
+<a class='btn' href='ms-settings:windowsupdate-optionalupdates'>Abrir atualizações opcionais</a></section><div class='filtravel'><div class='ferramentas'><input class='busca' type='search' placeholder='Buscar driver' aria-label='Buscar driver'><button class='chip' data-situacao='' aria-pressed='true'>Todos</button><button class='chip' data-situacao='problema' aria-pressed='false'>Com problema (1)</button><button class='chip' data-situacao='desatualizado' aria-pressed='false'>Desatualizado (2)</button><button class='chip' data-situacao='antigo' aria-pressed='false'>Antigo (1)</button><button class='chip' data-situacao='ok' aria-pressed='false'>Em dia (6)</button></div><div class='cartao tabela' style='margin-top:14px'><table><thead><tr><th>Situação</th><th>Aparelho</th><th>Fabricante</th><th>Instalada</th><th>Disponível</th></tr></thead><tbody><tr data-situacao='problema'><td><span class='etiqueta s-problema'>Com problema</span></td><td>Controlador de Barramento SM</td><td></td><td class='fixo'>sem driver</td><td class='fixo'></td></tr><tr data-situacao='desatualizado'><td><span class='etiqueta s-desatualizado'>Desatualizado</span></td><td>Intel(R) UHD Graphics 630</td><td><a href='https://www.intel.com/content/www/us/en/support/detect.html' target='_blank' rel='noopener'>Intel Corporation</a></td><td class='fixo'>27.20.100.9466<small>20/04/2021</small></td><td class='fixo'>31.0.101.2111<small>18/07/2022</small></td></tr><tr data-situacao='desatualizado'><td><span class='etiqueta s-desatualizado'>Desatualizado</span></td><td>Realtek PCIe GbE Family Controller</td><td>Realtek</td><td class='fixo'>10.45.928.2020<small>28/09/2020</small></td><td class='fixo'>10.68.815.2023<small>15/08/2023</small></td></tr><tr data-situacao='antigo'><td><span class='etiqueta s-antigo'>Antigo</span></td><td>Realtek High Definition Audio</td><td>Realtek Semiconductor Corp.</td><td class='fixo'>6.0.9132.1<small>23/03/2021</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>HID Keyboard Device</td><td>Microsoft</td><td class='fixo'>10.0.22621.1<small>21/06/2006</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>HP LaserJet M404</td><td>HP</td><td class='fixo'>20.115.0.23179<small>18/06/2024</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz</td><td>Microsoft</td><td class='fixo'>10.0.22621.819<small>21/04/2009</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Intel(R) Management Engine Interface</td><td><a href='https://www.intel.com/content/www/us/en/support/detect.html' target='_blank' rel='noopener'>Intel</a></td><td class='fixo'>2406.5.5.0<small>08/02/2024</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Monitor Genérico PnP</td><td>Microsoft</td><td class='fixo'>10.0.22621.1<small>21/06/2006</small></td><td class='fixo'></td></tr><tr data-situacao='ok'><td><span class='etiqueta s-ok'>Em dia</span></td><td>Samsung SSD 870 EVO 250GB</td><td>Microsoft</td><td class='fixo'>10.0.22621.1<small>21/06/2006</small></td><td class='fixo'></td></tr></tbody></table><p class='nada' hidden>Nenhum driver encontrado com esse filtro.</p></div></div><p>Os drivers da Microsoft costumam mostrar a data 21/06/2006. Isso é padrão do Windows, não quer dizer que estão velhos.</p><p><b>Antigo</b> não é erro: é um driver de vídeo, som, rede ou armazenamento com mais de 3 anos e sem versão nova no Windows Update. Vale conferir no site do fabricante.</p></div><div class='vista' role='tabpanel' id='v-discos'><div class='vista-topo'><h1>Discos</h1><p>Espaço usado em cada unidade. Acima de 90% vira alerta.</p></div><div class='discos'><div class='disco cartao'><div class='disco-topo'><strong>C:\</strong><span class='etiqueta'>94% usado</span></div><div class='barra'><i class='critico' style='width:94.0%'></i></div><p>14,2 GB livres de 237,9 GB</p></div><div class='disco cartao'><div class='disco-topo'><strong>D:\</strong><span class='etiqueta'>56,8% usado</span></div><div class='barra'><i class='ok' style='width:56.8%'></i></div><p>402,7 GB livres de 931,5 GB</p></div></div></div><div class='vista' role='tabpanel' id='v-programas'><div class='vista-topo'><h1>Programas</h1><p>10 programas instalados.</p></div><div class='filtravel'><div class='ferramentas'><input class='busca' type='search' placeholder='Buscar programa' aria-label='Buscar programa'></div><div class='cartao tabela' style='margin-top:14px'><table><thead><tr><th>Nome</th><th>Versão</th><th>Fabricante</th></tr></thead><tbody><tr><td>7-Zip 24.08</td><td>24.08</td><td>Igor Pavlov</td></tr><tr><td>Adobe Acrobat Reader</td><td>24.005</td><td>Adobe</td></tr><tr><td>AnyDesk</td><td>9.0.1</td><td>AnyDesk Software</td></tr><tr><td>Google Chrome</td><td>131.0.6778</td><td>Google LLC</td></tr><tr><td>Microsoft 365 Apps</td><td>16.0.18129</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Edge</td><td>131.0.2903</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Teams</td><td>24295.605</td><td>Microsoft Corporation</td></tr><tr><td>Notepad++</td><td>8.7.1</td><td>Notepad++ Team</td></tr><tr><td>Python 3.12.8</td><td>3.12.8</td><td>Python Software Foundation</td></tr><tr><td>VLC media player</td><td>3.0.21</td><td>VideoLAN</td></tr></tbody></table><p class='nada' hidden>Nenhum programa encontrado com esse filtro.</p></div></div></div></main>
+<footer>Gerado pelo Inventário de Máquinas, github.com/harryson012/inventario-de-maquinas</footer>
 <script>
-function filtrar() {
-  var termo = document.getElementById('busca').value.toLowerCase();
-  document.querySelectorAll('#programas tbody tr').forEach(function (linha) {
-    linha.style.display = linha.textContent.toLowerCase().indexOf(termo) >= 0 ? '' : 'none';
+(function () {
+  var raiz = document.documentElement, abas = [].slice.call(document.querySelectorAll('.aba'));
+  function abrir(nome) {
+    if (!document.getElementById('v-' + nome)) nome = 'painel';
+    abas.forEach(function (a) { a.setAttribute('aria-selected', String(a.dataset.vista === nome)); });
+    document.querySelectorAll('.vista').forEach(function (v) { v.hidden = v.id !== 'v-' + nome; });
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-vista]').forEach(function (a) {
+    a.addEventListener('click', function () { location.hash = a.dataset.vista; });
   });
-}
+  window.addEventListener('hashchange', function () { abrir(location.hash.slice(1)); });
+  abrir(location.hash.slice(1));
+
+  document.querySelector('.modo').addEventListener('click', function () {
+    raiz.dataset.modo = raiz.dataset.modo === 'escuro' ? 'claro' : 'escuro';
+    try { localStorage.setItem('modo', raiz.dataset.modo); } catch (e) {}
+  });
+
+  document.querySelectorAll('.filtravel').forEach(function (area) {
+    var busca = area.querySelector('.busca'), chips = [].slice.call(area.querySelectorAll('.chip')), nada = area.querySelector('.nada');
+    function filtrar() {
+      var termo = busca.value.toLowerCase(), chip = area.querySelector('.chip[aria-pressed=true]');
+      var situacao = chip ? chip.dataset.situacao : '', visiveis = 0;
+      area.querySelectorAll('tbody tr').forEach(function (l) {
+        var ok = l.textContent.toLowerCase().indexOf(termo) >= 0 && (!situacao || l.dataset.situacao === situacao);
+        l.hidden = !ok; if (ok) visiveis++;
+      });
+      nada.hidden = visiveis > 0;
+    }
+    busca.addEventListener('input', filtrar);
+    chips.forEach(function (c) { c.addEventListener('click', function () {
+      chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); }); filtrar();
+    }); });
+  });
+})();
 </script>
 </body>
 </html>

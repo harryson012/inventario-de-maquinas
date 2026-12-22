@@ -1,12 +1,14 @@
 # Inventário de Máquinas
 
-Script em Python que coleta as informações de um computador e gera relatórios em **JSON**, **CSV** e **HTML**, com alertas de disco cheio e pouca memória.
+Script em Python que coleta as informações de um computador e gera relatórios em **JSON**, **CSV** e **HTML**, com alertas de driver desatualizado, disco cheio e pouca memória.
 
 Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma troca de equipamento, o técnico precisa saber o que tem em cada máquina.
 
 ![Testes](https://github.com/harryson012/inventario-de-maquinas/actions/workflows/testes.yml/badge.svg)
 
-![Relatório gerado pelo programa](docs/relatorio.png)
+![Painel do relatório](docs/relatorio.png)
+
+![Aba de drivers](docs/drivers.png)
 
 ## O que ele coleta
 
@@ -17,16 +19,28 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 | Discos | cada unidade, tamanho, espaço livre e % de uso |
 | Rede | endereço IP de cada placa |
 | Programas | programas instalados, versão e fabricante (lidos do Registro do Windows) |
+| Drivers | versão instalada, versão nova no Windows Update, aparelhos com erro ou sem driver |
+
+## Como a verificação de drivers funciona
+
+| Situação | O que significa |
+|---|---|
+| Com problema | o Gerenciador de Dispositivos mostra erro no aparelho, ou falta o driver |
+| Desatualizado | o Windows Update tem um driver mais novo para o aparelho |
+| Antigo | driver de vídeo, som, rede ou armazenamento com mais de 3 anos, sem versão nova no Windows Update |
+| Em dia | nenhum dos casos acima |
+
+O programa só avisa, não instala nada. A consulta precisa de internet e pode levar alguns minutos. Alguns fabricantes (NVIDIA, AMD e Intel, por exemplo) lançam versões no próprio site antes de chegarem ao Windows Update, e essas o programa não enxerga. Se a consulta falhar, o relatório avisa em vez de dizer que está tudo em dia.
 
 ## Relatórios gerados
 
 - `NOME-DA-MAQUINA.json`: tudo o que foi coletado, para usar em outros programas.
 - `inventario.csv`: uma linha por máquina. Rode em várias máquinas apontando para a mesma pasta e abra no Excel para comparar.
-- `NOME-DA-MAQUINA.html`: relatório para abrir no navegador, com alertas no topo, cartões de resumo, barras de uso dos discos (verde, laranja e vermelho), busca na lista de programas e tema escuro automático. Veja um [exemplo](exemplos/relatorio-exemplo.html).
+- `NOME-DA-MAQUINA.html`: relatório com abas (Painel, Drivers, Discos e Programas), alertas, busca, filtros e modo claro ou escuro. Veja um [exemplo](exemplos/relatorio-exemplo.html).
 
 ## Baixar o programa (Windows)
 
-Baixe o **InventarioDeMaquinas.exe** na [última versão](https://github.com/harryson012/inventario-de-maquinas/releases/latest) e dê dois cliques. Ele cria a pasta `relatorios` ao lado do programa e abre o relatório no navegador. Não precisa instalar o Python.
+Baixe o **InventarioDeMaquinas.exe** na [última versão](https://github.com/harryson012/inventario-de-maquinas/releases/latest) e dê dois cliques. Ele cria a pasta `relatorios` ao lado do programa e abre o relatório numa janela própria. Não precisa instalar o Python.
 
 Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo** (acontece com programas novos sem assinatura digital paga).
 
@@ -50,7 +64,8 @@ Opções:
 ```bash
 python -m inventario --saida \\servidor\inventario    # salva numa pasta da rede
 python -m inventario --formatos csv,html              # só alguns formatos
-python -m inventario --abrir                          # abre o relatório no navegador
+python -m inventario --abrir                          # abre o relatório no final
+python -m inventario --sem-internet                   # não consulta o Windows Update (mais rápido)
 ```
 
 ## Testes
@@ -67,7 +82,9 @@ Os testes rodam sozinhos no GitHub Actions a cada envio, no Windows e no Linux.
 ```
 inventario/
   coleta.py      lê as informações da máquina (psutil, platform, winreg)
+  drivers.py     lê os drivers e consulta o Windows Update (PowerShell)
   relatorio.py   transforma o inventário em JSON, CSV e HTML e calcula os alertas
+  visual.py      aparência do relatório (CSS, ícones e abas)
   __main__.py    linha de comando (python -m inventario)
 executavel.py    ponto de entrada do .exe (PyInstaller)
 tests/           testes com pytest

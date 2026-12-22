@@ -5,11 +5,15 @@ import html
 import json
 from pathlib import Path
 
+from .drivers import contar
+from .visual import ESTILO, LOGO, SCRIPT, SCRIPT_MODO, icone
+
 # Colunas do CSV: uma linha por máquina, para abrir no Excel e comparar várias.
 COLUNAS_CSV = [
     "coletado_em", "maquina", "usuario", "sistema", "versao",
     "processador", "nucleos_logicos", "memoria_total_gb",
     "disco_principal", "disco_livre_gb", "ips", "qtd_programas",
+    "drivers_desatualizados", "drivers_com_problema",
 ]
 
 LIMITE_DISCO_PCT = 90  # acima disso o disco aparece como alerta
@@ -18,6 +22,8 @@ LIMITE_DISCO_PCT = 90  # acima disso o disco aparece como alerta
 def linha_resumo(inv):
     """Resume um inventário numa linha (dicionário) para o CSV."""
     disco = inv["discos"][0] if inv["discos"] else {}
+    drivers = inv["drivers"]
+    total = contar(drivers)
     return {
         "coletado_em": inv["coletado_em"],
         "maquina": inv["sistema"]["maquina"],
@@ -31,6 +37,9 @@ def linha_resumo(inv):
         "disco_livre_gb": disco.get("livre_gb", ""),
         "ips": " ".join(p["ip"] for p in inv["rede"]),
         "qtd_programas": len(inv["programas"]),
+        # Vazio quer dizer "não deu para verificar", que é diferente de zero.
+        "drivers_desatualizados": total["com_atualizacao"] if drivers["verificacao"] == "ok" else "",
+        "drivers_com_problema": total["problema"] if drivers["lista"] else "",
     }
 
 
@@ -39,9 +48,14 @@ def alertas(inv):
     avisos = []
     for disco in inv["discos"]:
         if disco["uso_pct"] >= LIMITE_DISCO_PCT:
-            avisos.append(f"Disco {disco['unidade']} com {disco['uso_pct']}% de uso")
+            avisos.append(f"Disco {disco['unidade']} com {_num(disco['uso_pct'])}% de uso")
     if inv["hardware"]["memoria_total_gb"] < 8:
-        avisos.append(f"Pouca memória RAM: {inv['hardware']['memoria_total_gb']} GB")
+        avisos.append(f"Pouca memória RAM: {_num(inv['hardware']['memoria_total_gb'])} GB")
+    for d in inv["drivers"]["lista"]:
+        if d["situacao"] == "problema":
+            avisos.append(f"Driver com problema: {d['dispositivo']} ({d['detalhe']})")
+        elif d["situacao"] == "desatualizado":
+            avisos.append(f"Driver desatualizado: {d['dispositivo']}")
     return avisos
 
 
@@ -56,11 +70,37 @@ def salvar_csv(inv, caminho):
     """
     caminho = Path(caminho)
     novo = not caminho.exists()
+    if not novo:
+        _atualizar_colunas(caminho)
     with caminho.open("a", newline="", encoding="utf-8-sig") as arquivo:
         escritor = csv.DictWriter(arquivo, fieldnames=COLUNAS_CSV, delimiter=";")
         if novo:
             escritor.writeheader()
         escritor.writerow(linha_resumo(inv))
+
+
+def _atualizar_colunas(caminho):
+    """CSV criado por uma versão anterior: acrescenta as colunas novas, sem perder as linhas."""
+    with caminho.open(newline="", encoding="utf-8-sig") as arquivo:
+        leitor = csv.DictReader(arquivo, delimiter=";")
+        if leitor.fieldnames == COLUNAS_CSV:
+            return
+        linhas = list(leitor)
+    with caminho.open("w", newline="", encoding="utf-8-sig") as arquivo:
+        escritor = csv.DictWriter(arquivo, fieldnames=COLUNAS_CSV, delimiter=";",
+                                  restval="", extrasaction="ignore")
+        escritor.writeheader()
+        escritor.writerows(linhas)
+
+
+def _num(valor):
+    """94.0 vira '94' e 14.2 vira '14,2'."""
+    return f"{valor:g}".replace(".", ",") if isinstance(valor, (int, float)) else str(valor)
+
+
+def _data_br(iso):
+    """'2024-05-17' vira '17/05/2024'."""
+    return "/".join(reversed(iso.split("-"))) if iso else ""
 
 
 def _e(valor):
@@ -78,144 +118,201 @@ def nivel_de_uso(pct):
 
 
 def _barra(pct):
-    return (f"<div class='barra'><div class='preenchido {nivel_de_uso(pct)}' "
-            f"style='width:{min(pct, 100)}%'></div></div>")
+    return f"<div class='barra'><i class='{nivel_de_uso(pct)}' style='width:{min(pct, 100)}%'></i></div>"
 
 
-def _card(titulo, valor, detalhe=""):
-    return (f"<div class='card'><div class='card-titulo'>{_e(titulo)}</div>"
-            f"<div class='card-valor'>{_e(valor)}</div>"
-            f"<div class='card-detalhe'>{detalhe}</div></div>")
+def _numero(cor, nome_icone, valor, texto):
+    return (f"<div class='numero cartao'><span class='caixa {cor}'>{icone(nome_icone)}</span>"
+            f"<strong>{_e(valor)}</strong><span>{_e(texto)}</span></div>")
 
 
-def _cards_resumo(inv):
-    s, h = inv["sistema"], inv["hardware"]
-    ips = ", ".join(p["ip"] for p in inv["rede"]) or "sem rede"
-    return "".join([
-        _card("Sistema", f"{s['sistema']} {s['versao']}", f"Build {_e(s['build'])}"),
-        _card("Processador", f"{h['nucleos_logicos']} núcleos", _e(h["processador"])),
-        _card("Memória RAM", f"{h['memoria_total_gb']} GB",
-              f"{h['memoria_em_uso_pct']}% em uso" + _barra(h["memoria_em_uso_pct"])),
-        _card("Rede", f"{len(inv['rede'])} placa(s)", _e(ips)),
-        _card("Programas", len(inv["programas"]), "instalados"),
-    ])
+def _topo(titulo, texto):
+    return f"<div class='vista-topo'><h1>{_e(titulo)}</h1><p>{_e(texto)}</p></div>"
 
+
+# ---------- Painel ----------
+
+def _painel(inv):
+    s, h, drivers = inv["sistema"], inv["hardware"], inv["drivers"]
+    avisos, total = alertas(inv), contar(drivers)
+    conferido = drivers["verificacao"] == "ok"
+    selo = (f"<b>{len(avisos)}</b>{'ponto' if len(avisos) == 1 else 'pontos'} de atenção" if avisos
+            else "<b>✓</b>nenhum alerta")
+
+    itens = [f"<li><span class='ponto critico'></span>{_e(a)}</li>" for a in avisos]
+    if not conferido:
+        itens.append(f"<li><span class='ponto atencao'></span>{_e(drivers['mensagem'])}</li>")
+    if not itens:
+        itens = ["<li><span class='ponto ok'></span>Tudo certo nesta máquina.</li>"]
+
+    ips = ", ".join(f"{p['ip']} ({p['placa']})" for p in inv["rede"]) or "sem rede"
+    ficha = [
+        ("Sistema", f"{s['sistema']} {s['versao']}"), ("Build", s["build"]),
+        ("Processador", h["processador"]), ("Núcleos", f"{h['nucleos_logicos']} lógicos"),
+        ("Usuário", s["usuario"]), ("Rede", ips), ("Ligado desde", s["ligado_desde"]),
+    ]
+    ficha_html = "".join(f"<dt>{_e(a)}</dt><dd>{_e(b)}</dd>" for a, b in ficha)
+    atualizar = total["com_atualizacao"] if conferido else "?"
+    com_erro = total["problema"] if drivers["lista"] else "?"
+    return f"""
+<section class='destaque'><div><div class='sobre'>Relatório de {_e(inv['coletado_em'])}</div>
+<h1>{_e(s['maquina'])}</h1><div>{_e(s['sistema'])} {_e(s['versao'])}, usuário {_e(s['usuario'])}</div></div>
+<div class='selo'>{selo}</div></section>
+<section class='numeros'>
+{_numero('c-lar' if atualizar else 'c-verd', 'atualizar', atualizar, 'drivers para atualizar')}
+{_numero('c-verm' if com_erro else 'c-verd', 'alerta', com_erro, 'drivers com problema')}
+{_numero('c-ama', 'memoria', _num(h['memoria_total_gb']) + ' GB', _num(h['memoria_em_uso_pct']) + '% da memória em uso')}
+{_numero('c-verd', 'programas', len(inv['programas']), 'programas instalados')}
+</section>
+<div class='duas'><section class='cartao'><h3>O que precisa de atenção</h3><ul class='lista'>{''.join(itens)}</ul></section>
+<section class='cartao'><h3>Ficha da máquina</h3><dl>{ficha_html}</dl></section></div>"""
+
+
+# ---------- Drivers ----------
+
+SITUACOES = {"problema": "Com problema", "desatualizado": "Desatualizado", "antigo": "Antigo", "ok": "Em dia"}
+
+# Fabricantes que nem sempre publicam a versão mais nova no Windows Update.
+SITES = {
+    "nvidia": "https://www.nvidia.com/drivers",
+    "advanced micro devices": "https://www.amd.com/support",
+    "amd": "https://www.amd.com/support",
+    "intel": "https://www.intel.com/content/www/us/en/support/detect.html",
+}
+
+
+def _versao(versao, iso):
+    if not versao and not iso:
+        return "sem driver"
+    data = f"<small>{_data_br(iso)}</small>" if iso else ""
+    return (_e(versao) or "versão nova") + data
+
+
+def _site(fabricante):
+    nome = fabricante.lower()
+    return next((url for chave, url in SITES.items() if nome.startswith(chave)), "")
+
+
+def _peca(d):
+    if d["tem_atualizacao"]:
+        corpo = (f"<div class='troca'><div><small>Instalada</small><b>{_versao(d['versao'], d['data'])}</b></div>"
+                 f"{icone('seta')}<div><small>Disponível</small><b>{_versao(d['versao_nova'], d['data_nova'])}</b></div></div>")
+    else:
+        corpo = "<p>O Windows Update não ofereceu driver para este aparelho. Procure no site do fabricante do computador.</p>"
+    detalhe = f"<p>{_e(d['detalhe'])}</p>" if d["detalhe"] else ""
+    return (f"<article class='peca cartao s-t-{d['situacao']}'><span class='etiqueta s-{d['situacao']}'>"
+            f"{SITUACOES[d['situacao']]}</span><h2>{_e(d['dispositivo'])}</h2>{detalhe}{corpo}</article>")
+
+
+def _etiqueta(situacao, conferido):
+    """Sem consulta ao Windows Update não dá para afirmar que o driver está em dia."""
+    if situacao == "ok" and not conferido:
+        return "<span class='etiqueta'>Não verificado</span>"
+    return f"<span class='etiqueta s-{situacao}'>{SITUACOES[situacao]}</span>"
+
+
+def _linha_driver(d, conferido):
+    site = _site(d["fabricante"])
+    fabricante = f"<a href='{site}' target='_blank' rel='noopener'>{_e(d['fabricante'])}</a>" if site else _e(d["fabricante"])
+    nova = _versao(d["versao_nova"], d["data_nova"]) if d["tem_atualizacao"] else ""
+    return (f"<tr data-situacao='{d['situacao']}'><td>{_etiqueta(d['situacao'], conferido)}</td>"
+            f"<td>{_e(d['dispositivo'])}</td><td>{fabricante}</td>"
+            f"<td class='fixo'>{_versao(d['versao'], d['data'])}</td><td class='fixo'>{nova}</td></tr>")
+
+
+def _drivers(inv):
+    drivers = inv["drivers"]
+    total = contar(drivers)
+    conferido = drivers["verificacao"] == "ok"
+    partes = [_topo("Drivers", "Comparação dos drivers instalados com o que o Windows Update oferece para esta máquina.")]
+    if not conferido:
+        partes.append(f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(drivers['mensagem'])}"
+                      + (" Por isso, os drivers abaixo podem ter atualização que não aparece aqui." if drivers["lista"] else "")
+                      + "</span></div>")
+    elif not total["com_atualizacao"] and not total["problema"]:
+        partes.append(f"<div class='aviso bom'>{icone('certo')}<span>O Windows Update não tem driver mais novo "
+                      "para esta máquina e nenhum aparelho está com erro.</span></div>")
+
+    pendentes = [d for d in drivers["lista"] if d["situacao"] in ("problema", "desatualizado")]
+    if pendentes:
+        partes.append("<div class='pecas'>" + "".join(_peca(d) for d in pendentes) + "</div>")
+    if total["com_atualizacao"]:
+        partes.append("""<section class='cartao'><h3>Como atualizar</h3><ol class='passos'>
+<li>Nesta máquina, abra <b>Configurações &gt; Windows Update &gt; Opções avançadas &gt; Atualizações opcionais</b>.</li>
+<li>Abra <b>Atualizações de driver</b>, marque os da lista acima e clique em <b>Baixar e instalar</b>.</li>
+<li>Reinicie o computador e rode o inventário de novo para conferir.</li></ol>
+<a class='btn' href='ms-settings:windowsupdate-optionalupdates'>Abrir atualizações opcionais</a></section>""")
+    if drivers["lista"]:
+        chips = "<button class='chip' data-situacao='' aria-pressed='true'>Todos</button>" + "".join(
+            f"<button class='chip' data-situacao='{k}' aria-pressed='false'>{v if conferido or k != 'ok' else 'Não verificado'} ({total[k]})</button>"
+            for k, v in SITUACOES.items() if total[k])
+        partes.append(_tabela("driver", ["Situação", "Aparelho", "Fabricante", "Instalada", "Disponível"],
+                              "".join(_linha_driver(d, conferido) for d in drivers["lista"]), chips))
+        partes.append("<p>Os drivers da Microsoft costumam mostrar a data 21/06/2006. Isso é padrão do Windows, "
+                      "não quer dizer que estão velhos.</p>")
+    if total["antigo"]:
+        partes.append("<p><b>Antigo</b> não é erro: é um driver de vídeo, som, rede ou armazenamento com mais de 3 anos "
+                      "e sem versão nova no Windows Update. Vale conferir no site do fabricante.</p>")
+    return "".join(partes)
+
+
+def _tabela(nome, colunas, corpo, chips=""):
+    cabecalho = "".join(f"<th>{c}</th>" for c in colunas)
+    return (f"<div class='filtravel'><div class='ferramentas'><input class='busca' type='search' "
+            f"placeholder='Buscar {nome}' aria-label='Buscar {nome}'>{chips}</div>"
+            f"<div class='cartao tabela' style='margin-top:14px'><table><thead><tr>{cabecalho}</tr></thead>"
+            f"<tbody>{corpo}</tbody></table><p class='nada' hidden>Nenhum {nome} encontrado com esse filtro.</p></div></div>")
+
+
+# ---------- Discos e programas ----------
 
 def _discos(inv):
+    topo = _topo("Discos", "Espaço usado em cada unidade. Acima de 90% vira alerta.")
     if not inv["discos"]:
-        return "<p class='vazio'>Nenhum disco encontrado.</p>"
-    linhas = []
-    for d in inv["discos"]:
-        linhas.append(
-            f"<div class='disco'><div class='disco-topo'><strong>{_e(d['unidade'])}</strong>"
-            f"<span>{_e(d['livre_gb'])} GB livres de {_e(d['total_gb'])} GB</span></div>"
-            f"{_barra(d['uso_pct'])}<div class='disco-pct {nivel_de_uso(d['uso_pct'])}'>"
-            f"{_e(d['uso_pct'])}% usado</div></div>"
-        )
-    return "".join(linhas)
+        return topo + "<p>Nenhum disco encontrado.</p>"
+    return topo + "<div class='discos'>" + "".join(
+        f"<div class='disco cartao'><div class='disco-topo'><strong>{_e(d['unidade'])}</strong>"
+        f"<span class='etiqueta'>{_num(d['uso_pct'])}% usado</span></div>{_barra(d['uso_pct'])}"
+        f"<p>{_num(d['livre_gb'])} GB livres de {_num(d['total_gb'])} GB</p></div>" for d in inv["discos"]) + "</div>"
 
 
 def _programas(inv):
+    topo = _topo("Programas", f"{len(inv['programas'])} programas instalados.")
     if not inv["programas"]:
-        return "<p class='vazio'>Lista de programas disponível só no Windows.</p>"
-    corpo = "".join(
+        return topo + "<p>Lista de programas disponível só no Windows.</p>"
+    return topo + _tabela("programa", ["Nome", "Versão", "Fabricante"], "".join(
         f"<tr><td>{_e(p['nome'])}</td><td>{_e(p['versao'])}</td><td>{_e(p['fabricante'])}</td></tr>"
-        for p in inv["programas"]
-    )
-    return ("<input id='busca' type='search' placeholder='Buscar programa...' oninput='filtrar()'>"
-            "<table id='programas'><thead><tr><th>Nome</th><th>Versão</th><th>Fabricante</th>"
-            f"</tr></thead><tbody>{corpo}</tbody></table>")
-
-
-ESTILO = """
-:root { --fundo:#f4f6fb; --painel:#ffffff; --texto:#1f2937; --suave:#6b7280; --borda:#e5e7eb;
-        --azul:#2563eb; --ok:#16a34a; --atencao:#d97706; --critico:#dc2626; }
-@media (prefers-color-scheme: dark) {
-  :root { --fundo:#0f172a; --painel:#1e293b; --texto:#e5e7eb; --suave:#94a3b8; --borda:#334155; }
-}
-* { box-sizing: border-box; }
-body { margin:0; font-family:"Segoe UI", Roboto, Arial, sans-serif; background:var(--fundo); color:var(--texto); }
-header { background:linear-gradient(135deg,#1e3a8a,#2563eb); color:#fff; padding:28px 40px; }
-header .rotulo { opacity:.8; font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
-header h1 { margin:4px 0 6px; font-size:30px; }
-header .meta { opacity:.9; font-size:14px; }
-main { padding:24px 40px 40px; max-width:1200px; }
-h2 { font-size:18px; margin:28px 0 12px; }
-.alertas { border-radius:10px; padding:14px 18px; margin-top:4px; }
-.alertas.tem { background:#fee2e2; color:#991b1b; border:1px solid #fecaca; }
-.alertas.nenhum { background:#dcfce7; color:#166534; border:1px solid #bbf7d0; }
-.alertas ul { margin:6px 0 0 18px; padding:0; }
-.cards { display:flex; flex-wrap:wrap; gap:14px; }
-.card { background:var(--painel); border:1px solid var(--borda); border-radius:12px; padding:16px 18px;
-        flex:1 1 190px; min-width:190px; }
-.card-titulo { color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
-.card-valor { font-size:22px; font-weight:600; margin:6px 0 4px; }
-.card-detalhe { color:var(--suave); font-size:13px; }
-.barra { background:var(--borda); border-radius:99px; height:8px; margin-top:8px; overflow:hidden; }
-.preenchido { height:8px; border-radius:99px; }
-.preenchido.ok { background:var(--ok); } .preenchido.atencao { background:var(--atencao); }
-.preenchido.critico { background:var(--critico); }
-.disco { background:var(--painel); border:1px solid var(--borda); border-radius:12px; padding:14px 18px; margin-bottom:10px; }
-.disco-topo { display:flex; justify-content:space-between; font-size:14px; }
-.disco-topo span { color:var(--suave); }
-.disco-pct { font-size:12px; margin-top:6px; font-weight:600; }
-.disco-pct.ok { color:var(--ok); } .disco-pct.atencao { color:var(--atencao); } .disco-pct.critico { color:var(--critico); }
-#busca { width:100%; max-width:360px; padding:9px 12px; border:1px solid var(--borda); border-radius:8px;
-         background:var(--painel); color:var(--texto); margin-bottom:10px; font-size:14px; }
-table { width:100%; border-collapse:collapse; background:var(--painel); border:1px solid var(--borda);
-        border-radius:12px; overflow:hidden; font-size:14px; }
-th { text-align:left; background:var(--fundo); color:var(--suave); font-weight:600; font-size:12px;
-     text-transform:uppercase; letter-spacing:.05em; }
-th, td { padding:9px 14px; border-bottom:1px solid var(--borda); }
-.vazio { color:var(--suave); }
-footer { color:var(--suave); font-size:12px; padding:0 40px 30px; }
-@media print { #busca { display:none; } }
-"""
-
-SCRIPT_BUSCA = """
-function filtrar() {
-  var termo = document.getElementById('busca').value.toLowerCase();
-  document.querySelectorAll('#programas tbody tr').forEach(function (linha) {
-    linha.style.display = linha.textContent.toLowerCase().indexOf(termo) >= 0 ? '' : 'none';
-  });
-}
-"""
+        for p in inv["programas"]))
 
 
 def gerar_html(inv):
     """Devolve o relatório em HTML como texto."""
-    s = inv["sistema"]
-    avisos = alertas(inv)
-    if avisos:
-        bloco_alertas = ("<div class='alertas tem'><strong>Atenção</strong><ul>"
-                         + "".join(f"<li>{_e(a)}</li>" for a in avisos) + "</ul></div>")
-    else:
-        bloco_alertas = "<div class='alertas nenhum'><strong>Tudo certo:</strong> nenhum alerta nesta máquina.</div>"
+    maquina = _e(inv["sistema"]["maquina"])
+    total = contar(inv["drivers"])
+    pendentes = total["problema"] + total["desatualizado"]
+    vistas = [("painel", "Painel", _painel(inv)), ("drivers", "Drivers", _drivers(inv)),
+              ("discos", "Discos", _discos(inv)), ("programas", "Programas", _programas(inv))]
+    abas = "".join(
+        f"<button class='aba' role='tab' data-vista='{v}' aria-controls='v-{v}' aria-label='{nome}' title='{nome}'>{icone(v)}<span>{nome}</span>"
+        + (f"<b>{pendentes}</b>" if v == "drivers" and pendentes else "") + "</button>"
+        for v, nome, _ in vistas)
+    secoes = "".join(f"<div class='vista' role='tabpanel' id='v-{v}'>{corpo}</div>" for v, _, corpo in vistas)
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Inventário de {_e(s['maquina'])}</title>
+<title>Inventário de {maquina}</title>
+<script>{SCRIPT_MODO}</script>
 <style>{ESTILO}</style>
 </head>
 <body>
-<header>
-  <div class="rotulo">Inventário de Máquinas</div>
-  <h1>{_e(s['maquina'])}</h1>
-  <div class="meta">Usuário {_e(s['usuario'])} · Ligado desde {_e(s['ligado_desde'])} · Coletado em {_e(inv['coletado_em'])}</div>
-</header>
-<main>
-  {bloco_alertas}
-  <h2>Resumo</h2>
-  <div class="cards">{_cards_resumo(inv)}</div>
-  <h2>Discos</h2>
-  {_discos(inv)}
-  <h2>Programas instalados ({len(inv['programas'])})</h2>
-  {_programas(inv)}
-</main>
-<footer>Gerado pelo Inventário de Máquinas · github.com/harryson012/inventario-de-maquinas</footer>
-<script>{SCRIPT_BUSCA}</script>
+<header class="nav"><div class="marca">{LOGO}<div><strong>Inventário</strong><span>de máquinas</span></div></div>
+<div class="abas" role="tablist">{abas}</div>
+<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></header>
+<main>{secoes}</main>
+<footer>Gerado pelo Inventário de Máquinas, github.com/harryson012/inventario-de-maquinas</footer>
+<script>{SCRIPT}</script>
 </body>
 </html>
 """

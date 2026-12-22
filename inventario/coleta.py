@@ -11,6 +11,8 @@ from datetime import datetime
 
 import psutil
 
+from .drivers import coletar_drivers
+
 GB = 1024 ** 3
 
 
@@ -115,7 +117,7 @@ def _ler_valor(winreg, chave, nome):
         return ""
 
 
-def coletar_tudo():
+def coletar_tudo(consultar_internet=True):
     """Junta tudo num único dicionário."""
     return {
         "coletado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
@@ -124,4 +126,5 @@ def coletar_tudo():
         "discos": coletar_discos(),
         "rede": coletar_rede(),
         "programas": coletar_programas(),
+        "drivers": coletar_drivers(consultar_internet),
     }
