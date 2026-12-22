@@ -129,6 +129,9 @@ def abrir_ferramenta(qual):
     for raiz in (os.environ.get("ProgramData", ""), os.environ.get("APPDATA", "")):
         for atalho in Path(raiz, "Microsoft/Windows/Start Menu/Programs").rglob("*.lnk"):
             if all(p in atalho.stem.lower() for p in palavras):
-                os.startfile(atalho)
-                return True
+                try:
+                    os.startfile(atalho)
+                    return True
+                except OSError:
+                    return False  # está instalado; a tela pede para abrir pelo Menu Iniciar
     return False
