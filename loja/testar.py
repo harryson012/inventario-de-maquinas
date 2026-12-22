@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+os.environ.pop("PSModulePath", None)  # herdado do PowerShell 7, atrapalha o PowerShell do Windows
 MSIX = RAIZ / "saida/InventarioDeMaquinas.msix"
 SDK = Path((RAIZ / "build/sdk.txt").read_text(encoding="utf-8-sig").strip())
 IDENTIDADE = json.loads((RAIZ / "loja/identidade.json").read_text(encoding="utf-8"))
