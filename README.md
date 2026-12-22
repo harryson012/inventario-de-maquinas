@@ -33,7 +33,13 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 | Antigo | driver de vídeo, som, rede ou armazenamento com mais de 3 anos, sem versão nova no Windows Update |
 | Em dia | nenhum dos casos acima |
 
-O programa só avisa, não instala nada. A consulta precisa de internet e pode levar alguns minutos. Alguns fabricantes (NVIDIA, AMD e Intel, por exemplo) lançam versões no próprio site antes de chegarem ao Windows Update, e essas o programa não enxerga. Se a consulta falhar, o relatório avisa em vez de dizer que está tudo em dia.
+Dá para resolver por três caminhos, todos na aba Drivers:
+
+- **Windows Update:** o botão **Baixar e instalar** instala dali mesmo. O Windows pede permissão de administrador, e o programa tenta criar um ponto de restauração antes. Atualizações de BIOS nunca entram nessa instalação.
+- **Direto do fabricante:** instala com um clique, pelo [winget](https://learn.microsoft.com/windows/package-manager/winget/), a ferramenta oficial de Intel, Dell, Lenovo, HP, ASUS ou MSI, que acha o driver mais novo do computador. Para NVIDIA, AMD, Realtek, Gigabyte, ASRock e outros, abre a página oficial.
+- **Catálogo da Microsoft:** para aparelhos sem driver, busca pelo código do hardware.
+
+A consulta precisa de internet e pode levar alguns minutos. Se a consulta falhar, o relatório avisa em vez de dizer que está tudo em dia.
 
 ## Botões do programa
 
@@ -101,6 +107,8 @@ Os testes rodam sozinhos no GitHub Actions a cada envio, no Windows e no Linux.
 inventario/
   coleta.py      lê as informações da máquina (psutil, platform, winreg)
   drivers.py     lê os drivers e consulta o Windows Update (PowerShell)
+  instalar_drivers.py  instala drivers pelo Windows Update
+  fabricantes.py       ferramentas e links oficiais dos fabricantes
   relatorio.py   transforma o inventário em JSON, CSV e HTML e calcula os alertas
   maquina.py     identifica fabricante, modelo, série e tipo do computador
   ativos.py      lista de ativos, contagem por modelo e planilhas

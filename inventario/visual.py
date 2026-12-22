@@ -138,6 +138,8 @@ td.qtd { font:900 18px/1 var(--titulo); text-align:right; } th.qtd { text-align:
 .etapas { list-style:none; margin:0; padding:0; display:grid; gap:7px; font-weight:600; } .etapas li::before { content:"✓ "; color:var(--verde); font-weight:900; }
 .etapas li:last-child::before { content:"… "; color:var(--mudo); }
 @media (max-width:820px) { .ajustes,.campos { grid-template-columns:1fr; } }
+.acoes-driver { margin-top:14px; gap:9px; } .acoes-driver .btn { margin:0; } a.btn.claro { color:var(--texto); }
+.fabricantes li { justify-content:space-between; flex-wrap:wrap; } .fabricantes small { display:block; font-weight:400; color:var(--texto-2); } .fabricantes li > div:first-child { flex:1 1 300px; }
 dialog { width:min(620px,calc(100vw - 32px)); max-height:calc(100vh - 40px); overflow:auto; padding:24px; color:var(--texto); background:var(--superficie);
   border:3px solid var(--tinta); border-radius:14px; box-shadow:8px 8px 0 var(--tinta); }
 dialog::backdrop { background:rgba(10,10,20,.55); }
@@ -250,6 +252,52 @@ SCRIPT_APP = """
   if (el('consultando')) (function olhar() {
     chamar('coleta').then(function (c) { if (c.fase === 'drivers' || ocupado()) return setTimeout(olhar, 1500); location.reload(); }).catch(function () {});
   })();
+
+  // Instalar drivers pelo Windows Update
+  var pedido = '', drv = function (t) { el('drv-situacao').textContent = t; }, acabou = false;
+  document.querySelectorAll('.instalar-driver').forEach(function (b) { b.addEventListener('click', function () {
+    pedido = b.dataset.uid; acabou = false; el('drv-lista').innerHTML = ''; el('drv-feitos').innerHTML = ''; drv('');
+    b.dataset.nome.split('|').forEach(function (n) { var li = document.createElement('li'); li.textContent = n; el('drv-lista').appendChild(li); });
+    el('drv-pergunta').hidden = false; el('drv-instalar').hidden = false; el('drv-reiniciar').hidden = true; el('drv-fechar').hidden = false; el('drv-fechar').textContent = 'Cancelar';
+    el('d-drivers').showModal();
+  }); });
+  function item(cor, texto) {
+    var li = document.createElement('li'), p = document.createElement('span'); p.className = 'ponto ' + cor;
+    li.appendChild(p); li.appendChild(document.createTextNode(texto)); el('drv-feitos').appendChild(li);
+  }
+  function andamento() {
+    chamar('drivers-estado').then(function (s) {
+      el('drv-feitos').innerHTML = '';
+      (s.instalados || []).forEach(function (t) { item('ok', t + ': instalado'); });
+      (s.falhas || []).forEach(function (f) { item('critico', f.titulo + ': ' + f.erro); });
+      var onde = s.total > 1 ? ' ' + s.n + ' de ' + s.total : '';
+      var textos = { permissao: 'Esperando a permissão de administrador. Procure a pergunta do Windows na tela ou na barra de tarefas.', ponto: 'Criando um ponto de restauração...',
+        procurando: 'Procurando os drivers no Windows Update...', baixando: 'Baixando' + onde + ': ' + s.titulo, instalando: 'Instalando' + onde + ': ' + s.titulo };
+      if (s.fase !== 'fim') { drv(textos[s.fase] || 'Começando...'); return setTimeout(andamento, 700); }
+      acabou = true; el('drv-fechar').hidden = false; el('drv-fechar').textContent = 'Fechar';
+      var n = (s.instalados || []).length;
+      drv(s.erro ? s.erro : (n ? 'Instalados: ' + n + '. ' : 'Nenhum driver foi instalado. ') + (s.ponto === false ? 'O Windows não criou o ponto de restauração. ' : '') + (s.reiniciar ? 'Reinicie o computador para terminar.' : ''));
+      el('drv-reiniciar').hidden = !s.reiniciar;
+    }).catch(function (e) { el('drv-fechar').hidden = false; drv('Não deu para acompanhar: ' + e.message); });
+  }
+  el('drv-instalar').addEventListener('click', function () {
+    el('drv-pergunta').hidden = true; el('drv-instalar').hidden = true; el('drv-fechar').hidden = true; drv('Começando...');
+    chamar('drivers-instalar', { codigos: pedido.split(',') }).then(andamento, function (e) { el('drv-fechar').hidden = false; drv('Não deu para instalar: ' + e.message); });
+  });
+  el('drv-fechar').addEventListener('click', function () { el('d-drivers').close(); if (acabou) location.reload(); });
+  el('d-drivers').addEventListener('cancel', function (ev) { if (el('drv-fechar').hidden) ev.preventDefault(); });
+  el('drv-reiniciar').addEventListener('click', function () { chamar('reiniciar').then(function () { drv('O computador vai reiniciar em 30 segundos. Salve o que estiver aberto.'); el('drv-reiniciar').hidden = true; }, function (e) { drv(e.message); }); });
+  if (el('verificar-drivers')) el('verificar-drivers').addEventListener('click', function () { chamar('verificar-drivers').then(function () { location.reload(); }); });
+
+  // Ferramentas dos fabricantes
+  document.querySelectorAll('.ferramenta').forEach(function (b) { b.addEventListener('click', function () {
+    var recado = el('r-ferramenta'), nome = b.dataset.nome, todos = document.querySelectorAll('.ferramenta');
+    todos.forEach(function (o) { o.disabled = true; });
+    recado.textContent = 'Baixando e instalando ' + nome + '. Leva alguns minutos, e o Windows pode pedir permissão.';
+    chamar('ferramenta', { id: b.dataset.id }).then(function (r) {
+      recado.textContent = nome + (r.aberta ? ' está instalado e foi aberto. ' : ' está instalado. Abra pelo Menu Iniciar. ') + 'Procure as atualizações por lá e depois volte aqui e clique em Verificar de novo. ' + r.aviso;
+    }, function (e) { recado.textContent = 'Não deu para instalar ' + nome + ': ' + e.message + '.'; }).then(function () { todos.forEach(function (o) { o.disabled = false; }); });
+  }); });
 
   // Ajustes
   document.querySelectorAll('.cor').forEach(function (b) { b.addEventListener('click', function () {

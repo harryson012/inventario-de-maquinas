@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import NOVIDADES, __version__
 from .drivers import contar
+from .fabricantes import FERRAMENTAS, catalogo_microsoft, do_aparelho, sugerir
 from .visual import ESTILO, FAVICON, LOGO, SCRIPT, SCRIPT_APP, SCRIPT_BOTOES, SCRIPT_MODO, SCRIPT_PROGRAMA, icone
 
 # Colunas do CSV: uma linha por máquina, para abrir no Excel e comparar várias.
@@ -178,25 +179,11 @@ def _painel(inv):
 
 SITUACOES = {"problema": "Com problema", "desatualizado": "Desatualizado", "conferir": "Conferir", "antigo": "Antigo", "ok": "Em dia"}
 
-# Fabricantes que nem sempre publicam a versão mais nova no Windows Update.
-SITES = {
-    "nvidia": "https://www.nvidia.com/drivers",
-    "advanced micro devices": "https://www.amd.com/support",
-    "amd": "https://www.amd.com/support",
-    "intel": "https://www.intel.com/content/www/us/en/support/detect.html",
-}
-
-
 def _versao(versao, iso, vazio="sem driver"):
     if not versao and not iso:
         return vazio
     data = f"<small>{_data_br(iso)}</small>" if iso else ""
     return (_e(versao) or "versão nova") + data
-
-
-def _site(fabricante):
-    nome = fabricante.lower()
-    return next((url for chave, url in SITES.items() if nome.startswith(chave)), "")
 
 
 def _instalada(d):
@@ -209,15 +196,47 @@ def _codigo(d):
     return f"<small>{_e(codigo)}</small>" if codigo and codigo not in d["dispositivo"] else ""
 
 
-def _peca(d):
+def _botoes_driver(d, programa):
+    """O que dá para fazer com um driver pendente: instalar daqui, ir ao fabricante ou ao catálogo."""
+    botoes = ""
+    if programa and d.get("uid"):
+        nome = _e(d["dispositivo"])
+        botoes += f"<button class='btn mini instalar-driver' data-uid='{_e(d['uid'])}' data-nome='{nome}'>Baixar e instalar</button>"
+    quem = do_aparelho(d)
+    if quem:
+        botoes += f"<a class='btn claro mini' href='{FERRAMENTAS[quem]['site']}' target='_blank' rel='noopener'>Site do fabricante</a>"
+    codigo = d.get("codigo_hardware", "")
+    if d["situacao"] == "problema" and "\\" in codigo:
+        botoes += f"<a class='btn claro mini' href='{_e(catalogo_microsoft(codigo))}' target='_blank' rel='noopener'>Catálogo da Microsoft</a>"
+    return f"<div class='linha acoes-driver'>{botoes}</div>" if botoes else ""
+
+
+def _direto_do_fabricante(inv, programa):
+    """Ferramentas oficiais que acham e instalam o driver mais novo deste computador."""
+    itens = ""
+    for f in sugerir(inv["maquina"], inv["drivers"]):
+        aparelhos = ", ".join(f["aparelhos"][:3]) + (f" e mais {len(f['aparelhos']) - 3}" if len(f["aparelhos"]) > 3 else "")
+        site = f"<a class='btn {'claro ' if programa and f.get('pacote') else ''}mini' href='{f['site']}' target='_blank' rel='noopener'>Abrir site oficial</a>"
+        botao = (f"<button class='btn mini ferramenta' data-id='{f['id']}' data-nome='{_e(f['nome'])}'>Baixar e instalar</button>"
+                 if programa and f.get("pacote") else "")
+        itens += (f"<li><div><b>{_e(f['nome'])}</b><small>Para: {_e(aparelhos)}</small></div>"
+                  f"<div class='linha'>{botao}{site}</div></li>")
+    if not itens:
+        return ""
+    return ("<section class='cartao'><h3>Direto do fabricante</h3><p>As ferramentas oficiais examinam o computador e instalam o driver mais novo, "
+            f"mesmo quando ele ainda não chegou ao Windows Update.</p><ul class='lista fabricantes'>{itens}</ul>"
+            "<p class='recado' id='r-ferramenta' role='status'></p></section>")
+
+
+def _peca(d, programa=None):
     if d["versao_nova"] or d["data_nova"]:
         corpo = (f"<div class='troca'><div><small>Instalada</small><b>{_instalada(d)}</b></div>"
                  f"{icone('seta')}<div><small>Disponível</small><b>{_versao(d['versao_nova'], d['data_nova'])}</b></div></div>")
     else:
-        corpo = "<p>O Windows Update não ofereceu driver para este aparelho. Procure no site do fabricante, pelo modelo da placa-mãe ou pelo código do hardware.</p>"
+        corpo = "<p>O Windows Update não ofereceu driver para este aparelho. Tente o fabricante ou o catálogo da Microsoft.</p>"
     detalhe = f"<p>{_e(d['detalhe'])}</p>" if d["detalhe"] else ""
     return (f"<article class='peca cartao s-t-{d['situacao']}'><span class='etiqueta s-{d['situacao']}'>"
-            f"{SITUACOES[d['situacao']]}</span><h2>{_e(d['dispositivo'])}{_codigo(d) if d['situacao'] == 'problema' else ''}</h2>{detalhe}{corpo}</article>")
+            f"{SITUACOES[d['situacao']]}</span><h2>{_e(d['dispositivo'])}{_codigo(d) if d['situacao'] == 'problema' else ''}</h2>{detalhe}{corpo}{_botoes_driver(d, programa)}</article>")
 
 
 def _etiqueta(situacao, conferido):
@@ -228,7 +247,7 @@ def _etiqueta(situacao, conferido):
 
 
 def _linha_driver(d, conferido):
-    site = _site(d["fabricante"])
+    site = FERRAMENTAS.get(do_aparelho(d), {}).get("site") if "microsoft" not in d["fabricante"].lower() else ""
     fabricante = f"<a href='{site}' target='_blank' rel='noopener'>{_e(d['fabricante'])}</a>" if site else _e(d["fabricante"])
     nova = _versao(d["versao_nova"], d["data_nova"]) if d["versao_nova"] or d["data_nova"] else ""
     return (f"<tr data-situacao='{d['situacao']}'><td>{_etiqueta(d['situacao'], conferido)}</td>"
@@ -236,11 +255,17 @@ def _linha_driver(d, conferido):
             f"<td class='fixo'>{_instalada(d)}</td><td class='fixo'>{nova}</td></tr>")
 
 
-def _drivers(inv):
+def _drivers(inv, programa=None):
     drivers = inv["drivers"]
     total = contar(drivers)
     conferido = drivers["verificacao"] == "ok"
     partes = [_topo("Drivers", "Comparação dos drivers instalados com o que o Windows Update oferece para esta máquina.")]
+    instalaveis = [d for d in drivers["lista"] if d.get("uid")] if programa else []
+    if programa and drivers["verificacao"] != "consultando":
+        nomes = _e("|".join(d["dispositivo"] for d in instalaveis))
+        todos = (f"<button class='btn instalar-driver' data-uid='{_e(','.join(d['uid'] for d in instalaveis))}' data-nome='{nomes}'>"
+                 f"{icone('baixar')}Instalar todos pelo Windows Update ({len(instalaveis)})</button>" if instalaveis else "")
+        partes.append(f"<div class='linha'>{todos}<button class='btn claro' id='verificar-drivers'>Verificar de novo</button></div>")
     if drivers["verificacao"] == "consultando":
         partes.append(f"<div class='aviso' id='consultando'>{icone('atualizar')}<span>Consultando o Windows Update, o que pode levar "
                       "alguns minutos. Você já pode usar o programa: esta tela se atualiza sozinha.</span></div>")
@@ -259,8 +284,9 @@ def _drivers(inv):
                       f"<b>{_e(placa)}</b> no site do fabricante. Comece pelo pacote de chipset, que costuma resolver "
                       "o Controlador de barramento SM e outros aparelhos sem nome.</span></div>")
     if pendentes:
-        partes.append("<div class='pecas'>" + "".join(_peca(d) for d in pendentes) + "</div>")
-    if total["com_atualizacao"]:
+        partes.append("<div class='pecas'>" + "".join(_peca(d, programa) for d in pendentes) + "</div>")
+    partes.append(_direto_do_fabricante(inv, programa))
+    if total["com_atualizacao"] and not programa:
         partes.append("""<section class='cartao'><h3>Como atualizar</h3><ol class='passos'>
 <li>Nesta máquina, abra <b>Configurações &gt; Windows Update &gt; Opções avançadas &gt; Atualizações opcionais</b>.</li>
 <li>Abra <b>Atualizações de driver</b>, marque os que aparecem acima como <b>Desatualizado</b> e clique em <b>Baixar e instalar</b>.</li>
@@ -327,6 +353,15 @@ e os drivers pendentes. Nome do computador, usuário e IP não vão.</p></div>
 <div class="botoes"><button class="btn claro" data-fechar>Fechar</button><button class="btn" id="enviar">Continuar no GitHub</button></div></dialog>{novidades}"""
 
 
+def _janela_drivers():
+    return """<dialog id="d-drivers"><h2 id="drv-titulo">Instalar drivers</h2><div id="drv-pergunta"><ul id="drv-lista"></ul>
+<p>O programa tenta criar um ponto de restauração antes. O Windows vai pedir permissão de administrador. Durante a instalação a tela pode
+piscar e a rede pode cair por alguns segundos, então salve o que estiver aberto.</p></div>
+<p id="drv-situacao" role="status"></p><ul class="lista" id="drv-feitos"></ul>
+<div class="botoes" style="margin-top:16px"><button class="btn claro" id="drv-fechar">Cancelar</button><button class="btn claro" id="drv-reiniciar" hidden>Reiniciar o computador</button>
+<button class="btn" id="drv-instalar">Instalar</button></div></dialog>"""
+
+
 def moldura(titulo, meio, corpo, scripts, config=None, acoes=""):
     """Página completa: barra do topo, cores escolhidas e os scripts."""
     config = config or {"cor": "padrao", "modo": ""}
@@ -359,7 +394,7 @@ def gerar_html(inv, programa=None):
     maquina = inv["sistema"]["maquina"]
     total = contar(inv["drivers"])
     pendentes = total["problema"] + total["desatualizado"]
-    vistas = [("painel", "Painel", _painel(inv)), ("drivers", "Drivers", _drivers(inv)),
+    vistas = [("painel", "Painel", _painel(inv)), ("drivers", "Drivers", _drivers(inv, programa)),
               ("discos", "Discos", _discos(inv)), ("programas", "Programas", _programas(inv))]
     if programa:
         from .telas import ajustes, ativos
@@ -372,7 +407,7 @@ def gerar_html(inv, programa=None):
     acoes = f"""<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
 <button class="acao" id="b-atualizar" title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
 <button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></div>"""
-    rodape = f"{_janelas(inv)}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
+    rodape = f"{_janelas(inv)}{_janela_drivers() if programa else ''}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
     scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_APP] * bool(programa)
     return moldura(f"Inventário de {maquina}", f'<div class="abas" role="tablist">{abas}</div>', secoes, scripts,
                    programa and programa["config"], acoes).replace("</main>\n", f"</main>\n{rodape}\n", 1)

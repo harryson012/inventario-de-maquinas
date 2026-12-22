@@ -7,7 +7,7 @@ De onde vem cada resposta:
 - antigo: driver de vídeo, rede, som etc. com mais de 3 anos. Não é erro, só
   vale conferir no site do fabricante, porque nem todos publicam no Windows Update.
 
-O programa só avisa: ele não instala nem altera nenhum driver.
+Este módulo só lê. Quem instala é o instalar_drivers.py, quando a pessoa pede.
 """
 
 import platform
@@ -81,6 +81,7 @@ $lista = foreach ($u in $res.Updates) {
     classe = [string]$u.DriverClass
     data = $data
     id = [string]$u.DriverHardwareID
+    uid = [string]$u.Identity.UpdateID
   }
 }
 $r = @{ itens = @($lista) }
@@ -131,6 +132,7 @@ def _registro(item, situacao, oferta=None, detalhe=""):
         "versao": item["versao"], "data": item["data"], "situacao": situacao,
         "versao_nova": versao_do_titulo(oferta["titulo"]) if oferta else "",
         "data_nova": oferta["data"] if oferta else "",
+        "uid": oferta.get("uid", "") if oferta and situacao != "conferir" else "",
         "tem_atualizacao": bool(oferta) and situacao != "conferir",
         "detalhe": detalhe,
     }

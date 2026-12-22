@@ -9,7 +9,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from . import ativos, config, instalar
+from . import ativos, config, instalar, instalar_drivers
 from .atualizar import VARIAVEL, limpar_antigo
 from .coleta import coletar_basico, coletar_tudo
 from .drivers import coletar_drivers, contar
@@ -129,6 +129,8 @@ def rodar_executavel():
     try:
         if "--desinstalar" in argumentos:
             instalar.desinstalar(perguntar="--sem-perguntar" not in argumentos)
+        elif argumentos[:1] == [instalar_drivers.ARGUMENTO]:
+            instalar_drivers.rodar_como_administrador(argumentos)
         elif instalar.SEGUNDO_PLANO in argumentos:
             segundo_plano()
         elif argumentos:

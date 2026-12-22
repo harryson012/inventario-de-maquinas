@@ -1,11 +1,11 @@
 """Inventário de máquinas: coleta dados de um computador e gera relatórios."""
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 # Aparece na tela depois de atualizar.
 NOVIDADES = [
-    "O programa agora fica instalado, com atalho no Menu Iniciar e na Área de Trabalho.",
-    "Abre direto na própria janela, sem a tela preta, e mostra o que está carregando.",
-    "Aba Ativos: contagem de computadores, tablets e celulares por modelo, com relatório em Excel.",
-    "Ajustes: cor do programa, modo claro ou escuro, iniciar com o Windows e pasta da equipe.",
+    "Instala os drivers do Windows Update de dentro do programa, um por um ou todos de uma vez.",
+    "Direto do fabricante: baixa e instala com um clique a ferramenta oficial de Intel, Dell, Lenovo, HP, ASUS ou MSI.",
+    "Links oficiais de NVIDIA, AMD, Realtek, Gigabyte e outros, e busca do aparelho no catálogo da Microsoft.",
+    "Botão Verificar de novo na aba Drivers.",
 ]

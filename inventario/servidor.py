@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -18,7 +19,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ativos, atualizar, coleta, config, drivers, enviar, instalar, telas
+from . import ativos, atualizar, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, telas
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
 
 ESPERA_ABRIR = 90   # segundos para a janela aparecer
@@ -34,7 +35,9 @@ class Servidor:
         self.perguntar_instalar = perguntar_instalar
         self.coleta = {"fase": "pronto" if inv else "coletando", "etapas": [], "mensagem": ""}
         self.estado = {"fase": "parado", "pct": 0, "mensagem": ""}
+        self.estado_drivers = {"fase": "fim"}
         self.trava = threading.Lock()
+        self.instalando = False  # drivers ou ferramenta em instalação: não pode fechar no meio
         self.janelas = 0
         self.sem_janela_desde = time.monotonic() + ESPERA_ABRIR - ESPERA_FECHAR
         self.fim = threading.Event()
@@ -52,7 +55,7 @@ class Servidor:
     def esperar_fechar(self):
         """Segura o programa aberto até a última janela fechar (ou alguém pedir para sair)."""
         while not self.fim.wait(1):
-            ocupado = self.estado["fase"] in ("baixando", "pronto")
+            ocupado = self.estado["fase"] in ("baixando", "pronto") or self.instalando
             if not self.janelas and not ocupado and time.monotonic() - self.sem_janela_desde > ESPERA_FECHAR:
                 break
         shutil.rmtree(self.print.parent, ignore_errors=True)
@@ -86,6 +89,9 @@ class Servidor:
             if self.inv is None:
                 self.coleta = dict(self.coleta, fase="erro", mensagem=str(erro))
                 return
+            if self.inv["drivers"]["verificacao"] == "consultando":
+                self.inv = dict(self.inv, drivers=dict(self.inv["drivers"], verificacao="falhou",
+                                                       mensagem=f"A verificação parou: {erro}"))
         self.coleta = dict(self.coleta, fase="pronto")
 
     def pagina(self):
@@ -108,6 +114,65 @@ class Servidor:
 
     def ver_coleta(self, _dados):
         return self.coleta
+
+    def verificar_drivers(self, _dados):
+        """Lê tudo de novo, mantendo a tela aberta."""
+        with self.trava:
+            if self.coleta["fase"] == "pronto":
+                self.coleta = {"fase": "drivers", "etapas": [], "mensagem": ""}
+                self.inv = dict(self.inv, drivers=dict(self.inv["drivers"], verificacao="consultando"))
+                self.coletar()
+        return {"ok": True}
+
+    def instalar_drivers(self, dados):
+        """Só aceita drivers que o Windows Update ofereceu nesta verificação."""
+        oferecidos = {d["uid"] for d in self.inv["drivers"]["lista"] if d.get("uid")}
+        codigos = [c for c in dados.get("codigos", []) if c in oferecidos]
+        if not codigos:
+            raise RuntimeError("esses drivers não estão mais na lista. Clique em Verificar de novo")
+        with self.trava:
+            if self.instalando:
+                raise RuntimeError("já existe uma instalação em andamento")
+            self.instalando = True
+        self.estado_drivers = {"fase": "permissao"}
+        threading.Thread(target=self._instalar_drivers, args=(codigos,), daemon=True).start()
+        return {"ok": True}
+
+    def _instalar_drivers(self, codigos):
+        try:
+            self.estado_drivers = dict(instalar_drivers.pedir(codigos))
+        except Exception as erro:  # qualquer falha precisa aparecer na tela
+            self.estado_drivers = {"fase": "fim", "erro": f"Não deu para instalar: {erro}."}
+        else:
+            self.verificar_drivers({})
+        finally:
+            self.instalando = False
+
+    def ver_drivers(self, _dados):
+        if self.instalando and self.estado_drivers["fase"] != "fim":
+            anotado = instalar_drivers.ler_estado()
+            # 'fim' só vale quando a cópia com permissão terminou de verdade
+            return dict(anotado, fase="instalando") if anotado.get("fase") == "fim" else anotado or self.estado_drivers
+        return self.estado_drivers
+
+    def instalar_ferramenta(self, dados):
+        qual = str(dados.get("id"))
+        with self.trava:
+            if self.instalando:
+                raise RuntimeError("já existe uma instalação em andamento")
+            self.instalando = True
+        try:
+            aviso = fabricantes.instalar_ferramenta(qual)
+            return {"aviso": aviso, "aberta": fabricantes.abrir_ferramenta(qual)}
+        finally:
+            self.instalando = False
+
+    def reiniciar(self, _dados):
+        if sys.platform != "win32":
+            raise RuntimeError("só funciona no Windows")
+        subprocess.run(["shutdown", "/r", "/t", "30"], check=True, stdin=subprocess.DEVNULL, capture_output=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+        return {"ok": True}
 
     def mudar_config(self, dados):
         return config.salvar(**{k: str(v) for k, v in dados.items() if k in ("cor", "modo")})
@@ -224,6 +289,8 @@ class Servidor:
                  "pasta": self.escolher_pasta, "distribuir": self.distribuir, "abrir-relatorios": self.abrir_relatorios,
                  "ativo": self.salvar_ativo, "baixa": self.dar_baixa, "importar": self.importar,
                  "instalar": self.instalar_programa, "so-abrir": self.so_abrir, "sair": self.sair,
+                 "drivers-instalar": self.instalar_drivers, "drivers-estado": self.ver_drivers, "reiniciar": self.reiniciar,
+                 "verificar-drivers": self.verificar_drivers, "ferramenta": self.instalar_ferramenta,
                  "versao": self.versao, "atualizar": self.atualizar, "progresso": self.progresso,
                  "print": self.tirar_print, "relatorio": self.enviar_relatorio}
 
