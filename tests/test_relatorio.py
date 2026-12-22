@@ -32,8 +32,15 @@ def test_alertas_de_disco_cheio_e_pouca_memoria():
 def test_html_escapa_texto_perigoso():
     pagina = gerar_html(INVENTARIO_FALSO)
     assert "PC-SUPORTE-01" in pagina
-    assert "<script>" not in pagina
-    assert "&lt;script&gt;" in pagina
+    assert "<td><script></td>" not in pagina
+    assert "<td>&lt;script&gt;</td>" in pagina
+
+
+def test_cor_da_barra_de_disco():
+    from inventario.relatorio import nivel_de_uso
+    assert nivel_de_uso(50) == "ok"
+    assert nivel_de_uso(80) == "atencao"
+    assert nivel_de_uso(95) == "critico"
 
 
 def test_csv_acrescenta_maquinas_no_mesmo_arquivo(tmp_path):

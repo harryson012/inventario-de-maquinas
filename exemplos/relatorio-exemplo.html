@@ -2,30 +2,76 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Inventário de PC-SUPORTE-01</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventário de PC-FINANCEIRO-07</title>
 <style>
-  body { font-family: Segoe UI, Arial, sans-serif; margin: 2rem; color: #222; }
-  table { border-collapse: collapse; margin-bottom: 1.5rem; }
-  th, td { border: 1px solid #ccc; padding: 4px 10px; text-align: left; }
-  th { background: #f0f0f0; }
-  .alerta { color: #b00020; }
-  .ok { color: #1b7f3a; }
+:root { --fundo:#f4f6fb; --painel:#ffffff; --texto:#1f2937; --suave:#6b7280; --borda:#e5e7eb;
+        --azul:#2563eb; --ok:#16a34a; --atencao:#d97706; --critico:#dc2626; }
+@media (prefers-color-scheme: dark) {
+  :root { --fundo:#0f172a; --painel:#1e293b; --texto:#e5e7eb; --suave:#94a3b8; --borda:#334155; }
+}
+* { box-sizing: border-box; }
+body { margin:0; font-family:"Segoe UI", Roboto, Arial, sans-serif; background:var(--fundo); color:var(--texto); }
+header { background:linear-gradient(135deg,#1e3a8a,#2563eb); color:#fff; padding:28px 40px; }
+header .rotulo { opacity:.8; font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
+header h1 { margin:4px 0 6px; font-size:30px; }
+header .meta { opacity:.9; font-size:14px; }
+main { padding:24px 40px 40px; max-width:1200px; }
+h2 { font-size:18px; margin:28px 0 12px; }
+.alertas { border-radius:10px; padding:14px 18px; margin-top:4px; }
+.alertas.tem { background:#fee2e2; color:#991b1b; border:1px solid #fecaca; }
+.alertas.nenhum { background:#dcfce7; color:#166534; border:1px solid #bbf7d0; }
+.alertas ul { margin:6px 0 0 18px; padding:0; }
+.cards { display:flex; flex-wrap:wrap; gap:14px; }
+.card { background:var(--painel); border:1px solid var(--borda); border-radius:12px; padding:16px 18px;
+        flex:1 1 190px; min-width:190px; }
+.card-titulo { color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+.card-valor { font-size:22px; font-weight:600; margin:6px 0 4px; }
+.card-detalhe { color:var(--suave); font-size:13px; }
+.barra { background:var(--borda); border-radius:99px; height:8px; margin-top:8px; overflow:hidden; }
+.preenchido { height:8px; border-radius:99px; }
+.preenchido.ok { background:var(--ok); } .preenchido.atencao { background:var(--atencao); }
+.preenchido.critico { background:var(--critico); }
+.disco { background:var(--painel); border:1px solid var(--borda); border-radius:12px; padding:14px 18px; margin-bottom:10px; }
+.disco-topo { display:flex; justify-content:space-between; font-size:14px; }
+.disco-topo span { color:var(--suave); }
+.disco-pct { font-size:12px; margin-top:6px; font-weight:600; }
+.disco-pct.ok { color:var(--ok); } .disco-pct.atencao { color:var(--atencao); } .disco-pct.critico { color:var(--critico); }
+#busca { width:100%; max-width:360px; padding:9px 12px; border:1px solid var(--borda); border-radius:8px;
+         background:var(--painel); color:var(--texto); margin-bottom:10px; font-size:14px; }
+table { width:100%; border-collapse:collapse; background:var(--painel); border:1px solid var(--borda);
+        border-radius:12px; overflow:hidden; font-size:14px; }
+th { text-align:left; background:var(--fundo); color:var(--suave); font-weight:600; font-size:12px;
+     text-transform:uppercase; letter-spacing:.05em; }
+th, td { padding:9px 14px; border-bottom:1px solid var(--borda); }
+.vazio { color:var(--suave); }
+footer { color:var(--suave); font-size:12px; padding:0 40px 30px; }
+@media print { #busca { display:none; } }
 </style>
 </head>
 <body>
-<h1>Inventário de PC-SUPORTE-01</h1>
-<p>Coletado em 22/12/2026 15:30</p>
-<h2>Alertas</h2>
-<ul class='alerta'><li>Disco C:\ com 95.8% de uso</li><li>Pouca memória RAM: 4.0 GB</li></ul>
-<h2>Sistema</h2>
-<table><tr><th>maquina</th><th>usuario</th><th>sistema</th><th>versao</th><th>build</th><th>ligado_desde</th></tr><tr><td>PC-SUPORTE-01</td><td>harry</td><td>Windows</td><td>11</td><td>10.0.22631</td><td>22/12/2026 08:00</td></tr></table>
-<h2>Hardware</h2>
-<table><tr><th>processador</th><th>nucleos_fisicos</th><th>nucleos_logicos</th><th>memoria_total_gb</th><th>memoria_em_uso_pct</th></tr><tr><td>Intel Core i5</td><td>4</td><td>8</td><td>4.0</td><td>70.0</td></tr></table>
-<h2>Discos</h2>
-<table><tr><th>unidade</th><th>ponto_de_montagem</th><th>sistema_de_arquivos</th><th>total_gb</th><th>livre_gb</th><th>uso_pct</th></tr><tr><td>C:\</td><td>C:\</td><td>NTFS</td><td>237.0</td><td>10.0</td><td>95.8</td></tr></table>
-<h2>Rede</h2>
-<table><tr><th>placa</th><th>ip</th></tr><tr><td>Ethernet</td><td>192.168.0.10</td></tr></table>
-<h2>Programas instalados (2)</h2>
-<table><tr><th>nome</th><th>versao</th><th>fabricante</th></tr><tr><td>Google Chrome</td><td>131.0</td><td>Google LLC</td></tr><tr><td>&lt;script&gt;</td><td>1</td><td>teste</td></tr></table>
+<header>
+  <div class="rotulo">Inventário de Máquinas</div>
+  <h1>PC-FINANCEIRO-07</h1>
+  <div class="meta">Usuário maria.souza · Ligado desde 22/12/2026 08:02 · Coletado em 22/12/2026 15:30</div>
+</header>
+<main>
+  <div class='alertas tem'><strong>Atenção</strong><ul><li>Disco C:\ com 94.0% de uso</li><li>Pouca memória RAM: 7.8 GB</li></ul></div>
+  <h2>Resumo</h2>
+  <div class="cards"><div class='card'><div class='card-titulo'>Sistema</div><div class='card-valor'>Windows 11</div><div class='card-detalhe'>Build 10.0.22631</div></div><div class='card'><div class='card-titulo'>Processador</div><div class='card-valor'>12 núcleos</div><div class='card-detalhe'>Intel Core i5-10400 @ 2.90GHz</div></div><div class='card'><div class='card-titulo'>Memória RAM</div><div class='card-valor'>7.8 GB</div><div class='card-detalhe'>81.0% em uso<div class='barra'><div class='preenchido atencao' style='width:81.0%'></div></div></div></div><div class='card'><div class='card-titulo'>Rede</div><div class='card-valor'>1 placa(s)</div><div class='card-detalhe'>192.168.0.47</div></div><div class='card'><div class='card-titulo'>Programas</div><div class='card-valor'>10</div><div class='card-detalhe'>instalados</div></div></div>
+  <h2>Discos</h2>
+  <div class='disco'><div class='disco-topo'><strong>C:\</strong><span>14.2 GB livres de 237.9 GB</span></div><div class='barra'><div class='preenchido critico' style='width:94.0%'></div></div><div class='disco-pct critico'>94.0% usado</div></div><div class='disco'><div class='disco-topo'><strong>D:\</strong><span>402.7 GB livres de 931.5 GB</span></div><div class='barra'><div class='preenchido ok' style='width:56.8%'></div></div><div class='disco-pct ok'>56.8% usado</div></div>
+  <h2>Programas instalados (10)</h2>
+  <input id='busca' type='search' placeholder='Buscar programa...' oninput='filtrar()'><table id='programas'><thead><tr><th>Nome</th><th>Versão</th><th>Fabricante</th></tr></thead><tbody><tr><td>7-Zip 24.08</td><td>24.08</td><td>Igor Pavlov</td></tr><tr><td>Adobe Acrobat Reader</td><td>24.005</td><td>Adobe</td></tr><tr><td>AnyDesk</td><td>9.0.1</td><td>AnyDesk Software</td></tr><tr><td>Google Chrome</td><td>131.0.6778</td><td>Google LLC</td></tr><tr><td>Microsoft 365 Apps</td><td>16.0.18129</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Edge</td><td>131.0.2903</td><td>Microsoft Corporation</td></tr><tr><td>Microsoft Teams</td><td>24295.605</td><td>Microsoft Corporation</td></tr><tr><td>Notepad++</td><td>8.7.1</td><td>Notepad++ Team</td></tr><tr><td>Python 3.12.8</td><td>3.12.8</td><td>Python Software Foundation</td></tr><tr><td>VLC media player</td><td>3.0.21</td><td>VideoLAN</td></tr></tbody></table>
+</main>
+<footer>Gerado pelo Inventário de Máquinas · github.com/harryson012/inventario-de-maquinas</footer>
+<script>
+function filtrar() {
+  var termo = document.getElementById('busca').value.toLowerCase();
+  document.querySelectorAll('#programas tbody tr').forEach(function (linha) {
+    linha.style.display = linha.textContent.toLowerCase().indexOf(termo) >= 0 ? '' : 'none';
+  });
+}
+</script>
 </body>
 </html>

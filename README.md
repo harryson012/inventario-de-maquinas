@@ -6,6 +6,8 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 ![Testes](https://github.com/harryson012/inventario-de-maquinas/actions/workflows/testes.yml/badge.svg)
 
+![Relatório gerado pelo programa](docs/relatorio.png)
+
 ## O que ele coleta
 
 | Parte | Informações |
@@ -20,7 +22,7 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 - `NOME-DA-MAQUINA.json`: tudo o que foi coletado, para usar em outros programas.
 - `inventario.csv`: uma linha por máquina. Rode em várias máquinas apontando para a mesma pasta e abra no Excel para comparar.
-- `NOME-DA-MAQUINA.html`: relatório para abrir no navegador, com os alertas no topo. Veja um [exemplo](exemplos/relatorio-exemplo.html).
+- `NOME-DA-MAQUINA.html`: relatório para abrir no navegador, com alertas no topo, cartões de resumo, barras de uso dos discos (verde, laranja e vermelho), busca na lista de programas e tema escuro automático. Veja um [exemplo](exemplos/relatorio-exemplo.html).
 
 ## Baixar o programa (Windows)
 
@@ -28,7 +30,7 @@ Baixe o **InventarioDeMaquinas.exe** na [última versão](https://github.com/har
 
 Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo** (acontece com programas novos sem assinatura digital paga).
 
-O .exe é gerado pelo GitHub Actions com PyInstaller a cada nova versão (veja `.github/workflows/release.yml`).
+Cada versão é publicada pelo GitHub Actions: na aba **Actions**, o fluxo **Publicar versão** roda os testes, gera o .exe com PyInstaller e cria a versão com o .exe anexado (veja `.github/workflows/release.yml`).
 
 ## Como usar pelo código
 
