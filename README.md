@@ -27,6 +27,7 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 |---|---|
 | Com problema | o Gerenciador de Dispositivos mostra erro no aparelho, ou falta o driver |
 | Desatualizado | o Windows Update tem um driver mais novo para o aparelho |
+| Conferir | atualização de BIOS, ou driver oferecido para um aparelho que não foi encontrado ligado |
 | Antigo | driver de vídeo, som, rede ou armazenamento com mais de 3 anos, sem versão nova no Windows Update |
 | Em dia | nenhum dos casos acima |
 

@@ -74,6 +74,7 @@ dt { color:var(--mudo); font-weight:600; } dd { margin:0; font-weight:600; overf
 .etiqueta { display:inline-block; padding:2px 10px; border:2px solid var(--tinta); border-radius:99px; font-weight:800; font-size:12px;
   white-space:nowrap; background:var(--superficie); color:var(--texto); }
 .s-problema { background:var(--vermelho); color:#fff; } .s-desatualizado { background:var(--laranja); color:#1b1d2e; }
+.s-conferir { background:var(--superficie-2); }
 .s-antigo { background:var(--amarelo); color:#1b1d2e; } .s-ok { background:var(--verde); color:#1b1d2e; }
 
 .aviso { display:flex; gap:14px; align-items:center; padding:14px 18px; border:2.5px solid var(--tinta); border-radius:14px;
@@ -82,6 +83,7 @@ dt { color:var(--mudo); font-weight:600; } dd { margin:0; font-weight:600; overf
 .pecas { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:18px; }
 .peca { padding:16px 18px; } .peca.s-t-problema { border-top:9px solid var(--vermelho); } .peca.s-t-desatualizado { border-top:9px solid var(--laranja); }
 .peca h2 { font:800 16px/1.3 "Segoe UI",system-ui,sans-serif; text-transform:none; margin:8px 0 10px; letter-spacing:0; overflow-wrap:anywhere; }
+.peca h2 small { display:block; color:var(--mudo); font-weight:600; font-size:12.5px; }
 .troca { display:flex; align-items:center; gap:10px; }
 .troca div { flex:1; min-width:0; padding:8px 12px; border:2px solid var(--tinta); border-radius:10px; background:var(--superficie-2); overflow-wrap:anywhere; }
 .troca div:last-child { background:var(--verde); color:#1b1d2e; } .troca small { display:block; } .troca b { font-size:15px; }

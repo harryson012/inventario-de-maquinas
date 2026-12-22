@@ -56,9 +56,32 @@ def test_antigo_so_vale_para_classes_e_fabricantes_certos():
     assert situacao([instalado("Vídeo", "A", data="1968-07-18")]) == "ok"
 
 
-def test_oferta_sem_aparelho_na_lista_aparece():
+def test_oferta_sem_aparelho_fica_so_para_conferir():
     d = classificar([], [oferta("z")], HOJE)
-    assert contar({"lista": d})["com_atualizacao"] == 1
+    assert d[0]["situacao"] == "conferir"
+    assert contar({"lista": d})["com_atualizacao"] == 0
+
+
+def test_varias_ofertas_velhas_para_o_mesmo_aparelho():
+    # Uma oferta para o código específico e outra para o genérico, as duas mais velhas.
+    d = classificar([instalado("Rede", "PCI\\A&SUBSYS_1|PCI\\A", data="2024-05-01")],
+                    [oferta("pci\\a&subsys_1", "2020-01-01"), oferta("pci\\a", "2016-07-14")], HOJE)
+    assert [x["situacao"] for x in d] == ["ok"]
+
+
+def test_oferta_casa_pelo_nome_do_aparelho():
+    d = classificar([instalado("Intel(R) UHD Graphics 770", "X", data="2024-05-01")],
+                    [dict(oferta("outro", "2022-12-03"), modelo="Intel(R) UHD Graphics 770")], HOJE)
+    assert [x["situacao"] for x in d] == ["ok"]
+
+
+def test_bios_compara_com_a_versao_da_bios():
+    firmware = instalado("Firmware do Sistema", "UEFI\\RES_1|UEFI\\CC_00010001", data="2006-06-21", classe="Firmware")
+    nova = [oferta("uefi\\res_1", "2022-08-12", "Firmware 10.1.2.1620")]
+    bios = {"versao": "F10", "data": "2024-01-01", "fabricante": "AMI"}
+    assert classificar([firmware], nova, HOJE, bios)[0]["situacao"] == "ok"
+    antiga = classificar([firmware], nova, HOJE, dict(bios, data="2021-01-01"))[0]
+    assert antiga["situacao"] == "conferir" and antiga["versao"] == "F10"
 
 
 def test_versao_do_titulo():
@@ -70,6 +93,8 @@ def test_falha_do_windows_update_fica_registrada(monkeypatch):
     def falso(script, limite):
         if script is drivers.SCRIPT_WINDOWS_UPDATE:
             raise RuntimeError("sem conexão")
+        if script is drivers.SCRIPT_PLACA:
+            return []
         return [instalado("Vídeo", "A")]
     monkeypatch.setattr(drivers.platform, "system", lambda: "Windows")
     monkeypatch.setattr(drivers, "_powershell", falso)
@@ -84,3 +109,4 @@ def test_le_drivers_de_verdade_no_windows():
     itens = drivers._powershell(drivers.SCRIPT_INSTALADOS, 120)
     assert len(itens) > 10
     assert any(i["versao"] and i["data"] for i in itens)
+    assert drivers._powershell(drivers.SCRIPT_PLACA, 60)[0]["versao"]

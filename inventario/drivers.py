@@ -3,6 +3,7 @@
 De onde vem cada resposta:
 - desatualizado: o Windows Update tem um driver mais novo para o aparelho;
 - problema: o Gerenciador de Dispositivos mostra erro (ou falta o driver);
+- conferir: atualização de BIOS, ou oferta que não casou com nenhum aparelho ligado;
 - antigo: driver de vídeo, rede, som etc. com mais de 3 anos. Não é erro, só
   vale conferir no site do fabricante, porque nem todos publicam no Windows Update.
 
@@ -19,7 +20,7 @@ ANOS_DRIVER_ANTIGO = 3
 # Só faz sentido cobrar idade destas classes. Chipset, por exemplo, usa datas antigas de propósito.
 CLASSES_COM_IDADE = {"DISPLAY", "NET", "MEDIA", "BLUETOOTH", "HDC", "SCSIADAPTER"}
 
-ORDEM = {"problema": 0, "desatualizado": 1, "antigo": 2, "ok": 3}
+ORDEM = {"problema": 0, "desatualizado": 1, "conferir": 2, "antigo": 3, "ok": 4}
 
 # Códigos de erro do Gerenciador de Dispositivos. 22 (desativado pelo usuário)
 # e 45 (desconectado) não são defeito, por isso ficam de fora.
@@ -68,6 +69,19 @@ $lista = foreach ($e in Get-CimInstance Win32_PnPEntity) {
   }
 }
 $r = @{ itens = @($lista) }
+""" + _SAIDA_JSON
+
+SCRIPT_PLACA = r"""
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+$b = Get-CimInstance Win32_BIOS; $p = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$c = Get-CimInstance Win32_ComputerSystem
+$data = ''
+if ($b.ReleaseDate) { $data = $b.ReleaseDate.ToUniversalTime().ToString('yyyy-MM-dd') }
+$r = @{ itens = @(@{
+  versao = [string]$b.SMBIOSBIOSVersion; data = $data; fabricante = [string]$b.Manufacturer
+  placa = ([string]$p.Manufacturer + ' ' + [string]$p.Product).Trim()
+  modelo = ([string]$c.Manufacturer + ' ' + [string]$c.Model).Trim()
+}) }
 """ + _SAIDA_JSON
 
 SCRIPT_WINDOWS_UPDATE = r"""
@@ -128,69 +142,81 @@ def _e_antigo(item, hoje):
 
 def _sem_nome(item):
     """Aparelho sem nome: mostra o código do hardware, que serve para procurar o driver."""
-    codigo = item["ids"].split("|")[0]
+    codigo = _texto_id(item)
     return f"Aparelho desconhecido ({codigo})" if codigo else "Aparelho desconhecido"
 
 
-def classificar(instalados, ofertas, hoje=None):
-    """Cruza os drivers instalados com as ofertas do Windows Update."""
+def _texto_id(item):
+    return item["ids"].split("|")[0]
+
+
+def _e_bios(item):
+    """'Firmware do Sistema' no Gerenciador de Dispositivos, em qualquer idioma."""
+    return "uefi\\cc_00010001" in item["ids"].lower().split("|")
+
+
+def _registro(item, situacao, oferta=None, detalhe=""):
+    return {
+        "dispositivo": item["nome"] or _sem_nome(item),
+        "codigo_hardware": _texto_id(item),
+        "classe": item["classe"], "fabricante": item["fabricante"],
+        "versao": item["versao"], "data": item["data"], "situacao": situacao,
+        "versao_nova": versao_do_titulo(oferta["titulo"]) if oferta else "",
+        "data_nova": oferta["data"] if oferta else "",
+        "tem_atualizacao": bool(oferta) and situacao != "conferir",
+        "detalhe": detalhe,
+    }
+
+
+def _ja_instalada(item, oferta):
+    """A máquina já tem essa versão, ou uma mais nova que a oferecida?"""
+    instalada, nova = _data(item["data"]), _data(oferta["data"])
+    if instalada and nova and nova < instalada:
+        return True
+    return bool(item["versao"]) and item["versao"] == versao_do_titulo(oferta["titulo"])
+
+
+def classificar(instalados, ofertas, hoje=None, bios=None):
+    """Cruza os drivers instalados com as ofertas do Windows Update.
+
+    Um aparelho tem vários códigos (do mais específico ao mais genérico) e pode
+    receber uma oferta para cada um. Por isso todas são comparadas, não só a primeira.
+    """
     hoje = hoje or date.today()
-
-    # Se houver mais de uma oferta para o mesmo hardware, vale a mais nova.
-    por_id = {}
-    for oferta in ofertas:
-        chave = oferta["id"].lower()
-        if chave not in por_id or oferta["data"] > por_id[chave]["data"]:
-            por_id[chave] = oferta
-
     lista, usadas = [], set()
     for item in instalados:
-        ids = [i for i in item["ids"].lower().split("|") if i]
-        chave = next((i for i in ids if i in por_id), None)
-        oferta = por_id.get(chave)
-        if oferta:
-            usadas.add(chave)
-            instalada, nova = _data(item["data"]), _data(oferta["data"])
-            if instalada and nova and nova < instalada:
-                oferta = None  # a máquina já tem um driver mais novo que o oferecido
+        if _e_bios(item) and bios and bios.get("versao"):
+            # O driver do Windows aqui é genérico; o que interessa é a versão da BIOS.
+            item = dict(item, versao=bios["versao"], data=bios["data"], fabricante=bios["fabricante"])
+        ids = {i for i in item["ids"].lower().split("|") if i}
+        nome = item["nome"].strip().lower()
+        servem = [n for n, o in enumerate(ofertas)
+                  if o["id"].lower() in ids or (nome and o["modelo"].strip().lower() == nome)]
+        usadas.update(servem)
+        novas = [ofertas[n] for n in servem if not _ja_instalada(item, ofertas[n])]
+        oferta = max(novas, key=lambda o: o["data"], default=None)
+
         codigo = item["codigo"]
-        tem_problema = codigo not in IGNORAR_CODIGOS
-
-        if not (item["versao"] or oferta or tem_problema):
-            continue  # item interno do Windows, sem driver próprio
-
-        if tem_problema:
-            situacao = "problema"
+        if codigo not in IGNORAR_CODIGOS:
+            detalhe = PROBLEMAS.get(codigo, f"Erro {codigo} no Gerenciador de Dispositivos")
+            lista.append(_registro(item, "problema", oferta, detalhe))
+        elif oferta and _e_bios(item):
+            lista.append(_registro(item, "conferir", oferta, "Atualização de BIOS. Confirme a versão no site do "
+                                   "fabricante da placa-mãe antes de instalar e não desligue o computador durante o processo."))
         elif oferta:
-            situacao = "desatualizado"
-        elif _e_antigo(item, hoje):
-            situacao = "antigo"
-        else:
-            situacao = "ok"
+            lista.append(_registro(item, "desatualizado", oferta))
+        elif item["versao"]:
+            lista.append(_registro(item, "antigo" if _e_antigo(item, hoje) else "ok"))
+        # Sem versão, sem oferta e sem erro: item interno do Windows, sem driver próprio.
 
-        lista.append({
-            "dispositivo": item["nome"] or (oferta["modelo"] if oferta else "") or _sem_nome(item),
-            "classe": item["classe"],
-            "fabricante": item["fabricante"],
-            "versao": item["versao"],
-            "data": item["data"],
-            "situacao": situacao,
-            "versao_nova": versao_do_titulo(oferta["titulo"]) if oferta else "",
-            "data_nova": oferta["data"] if oferta else "",
-            "tem_atualizacao": bool(oferta),
-            "detalhe": PROBLEMAS.get(codigo, f"Erro {codigo} no Gerenciador de Dispositivos")
-                       if tem_problema else "",
-        })
-
-    # Ofertas que não casaram com nenhum aparelho da lista também são mostradas.
-    for chave, oferta in por_id.items():
-        if chave not in usadas:
-            lista.append({
-                "dispositivo": oferta["modelo"] or oferta["titulo"], "classe": oferta["classe"],
-                "fabricante": oferta["fabricante"], "versao": "", "data": "",
-                "situacao": "desatualizado", "versao_nova": versao_do_titulo(oferta["titulo"]),
-                "data_nova": oferta["data"], "tem_atualizacao": True, "detalhe": "",
-            })
+    # Oferta sem aparelho correspondente: pode ser de algo desconectado. Não dá para
+    # afirmar que está desatualizado, então fica só para conferir.
+    for n, o in enumerate(ofertas):
+        if n not in usadas:
+            item = {"nome": o["modelo"] or o["titulo"], "classe": o["classe"], "fabricante": o["fabricante"],
+                    "versao": "", "data": "", "ids": o["id"]}
+            lista.append(_registro(item, "conferir", o, "O Windows Update oferece este driver, mas o programa "
+                                   "não achou nesta máquina um aparelho ligado que corresponda a ele."))
     return sorted(lista, key=lambda d: (ORDEM[d["situacao"]], d["dispositivo"].lower()))
 
 
@@ -209,6 +235,11 @@ def coletar_drivers(consultar_internet=True):
         return {"verificacao": "falhou", "lista": [],
                 "mensagem": f"Não foi possível ler os drivers instalados: {_motivo(erro)}"}
 
+    try:
+        bios = _powershell(SCRIPT_PLACA, 60)[0]
+    except (OSError, RuntimeError, ValueError, LookupError, subprocess.TimeoutExpired):
+        bios = {}  # só deixa de mostrar o modelo da placa-mãe
+
     ofertas, verificacao, mensagem = [], "ok", ""
     if not consultar_internet:
         verificacao, mensagem = "pulada", "O Windows Update não foi consultado (opção --sem-internet)."
@@ -219,7 +250,8 @@ def coletar_drivers(consultar_internet=True):
             verificacao = "falhou"
             mensagem = f"Não foi possível consultar o Windows Update: {_motivo(erro)}"
     return {"verificacao": verificacao, "mensagem": mensagem,
-            "lista": classificar(instalados, ofertas)}
+            "placa": bios.get("placa", ""), "modelo": bios.get("modelo", ""),
+            "ofertas": ofertas, "lista": classificar(instalados, ofertas, bios=bios)}
 
 
 def _motivo(erro):

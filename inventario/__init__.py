@@ -1,3 +1,3 @@
 """Inventário de máquinas: coleta dados de um computador e gera relatórios."""
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"

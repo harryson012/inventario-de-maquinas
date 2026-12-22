@@ -151,6 +151,8 @@ def _painel(inv):
         ("Processador", h["processador"]), ("Núcleos", f"{h['nucleos_logicos']} lógicos"),
         ("Usuário", s["usuario"]), ("Rede", ips), ("Ligado desde", s["ligado_desde"]),
     ]
+    if drivers.get("placa"):
+        ficha.insert(2, ("Placa-mãe", drivers["placa"]))
     ficha_html = "".join(f"<dt>{_e(a)}</dt><dd>{_e(b)}</dd>" for a, b in ficha)
     atualizar = total["com_atualizacao"] if conferido else "?"
     com_erro = total["problema"] if drivers["lista"] else "?"
@@ -170,7 +172,7 @@ def _painel(inv):
 
 # ---------- Drivers ----------
 
-SITUACOES = {"problema": "Com problema", "desatualizado": "Desatualizado", "antigo": "Antigo", "ok": "Em dia"}
+SITUACOES = {"problema": "Com problema", "desatualizado": "Desatualizado", "conferir": "Conferir", "antigo": "Antigo", "ok": "Em dia"}
 
 # Fabricantes que nem sempre publicam a versão mais nova no Windows Update.
 SITES = {
@@ -181,9 +183,9 @@ SITES = {
 }
 
 
-def _versao(versao, iso):
+def _versao(versao, iso, vazio="sem driver"):
     if not versao and not iso:
-        return "sem driver"
+        return vazio
     data = f"<small>{_data_br(iso)}</small>" if iso else ""
     return (_e(versao) or "versão nova") + data
 
@@ -193,15 +195,25 @@ def _site(fabricante):
     return next((url for chave, url in SITES.items() if nome.startswith(chave)), "")
 
 
+def _instalada(d):
+    """'sem driver' só quando o Windows confirma; senão, a versão não foi identificada."""
+    return _versao(d["versao"], d["data"], "sem driver" if d["situacao"] == "problema" else "não identificada")
+
+
+def _codigo(d):
+    codigo = d.get("codigo_hardware", "")
+    return f"<small>{_e(codigo)}</small>" if codigo and codigo not in d["dispositivo"] else ""
+
+
 def _peca(d):
-    if d["tem_atualizacao"]:
-        corpo = (f"<div class='troca'><div><small>Instalada</small><b>{_versao(d['versao'], d['data'])}</b></div>"
+    if d["versao_nova"] or d["data_nova"]:
+        corpo = (f"<div class='troca'><div><small>Instalada</small><b>{_instalada(d)}</b></div>"
                  f"{icone('seta')}<div><small>Disponível</small><b>{_versao(d['versao_nova'], d['data_nova'])}</b></div></div>")
     else:
-        corpo = "<p>O Windows Update não ofereceu driver para este aparelho. Procure no site do fabricante do computador.</p>"
+        corpo = "<p>O Windows Update não ofereceu driver para este aparelho. Procure no site do fabricante, pelo modelo da placa-mãe ou pelo código do hardware.</p>"
     detalhe = f"<p>{_e(d['detalhe'])}</p>" if d["detalhe"] else ""
     return (f"<article class='peca cartao s-t-{d['situacao']}'><span class='etiqueta s-{d['situacao']}'>"
-            f"{SITUACOES[d['situacao']]}</span><h2>{_e(d['dispositivo'])}</h2>{detalhe}{corpo}</article>")
+            f"{SITUACOES[d['situacao']]}</span><h2>{_e(d['dispositivo'])}{_codigo(d) if d['situacao'] == 'problema' else ''}</h2>{detalhe}{corpo}</article>")
 
 
 def _etiqueta(situacao, conferido):
@@ -214,10 +226,10 @@ def _etiqueta(situacao, conferido):
 def _linha_driver(d, conferido):
     site = _site(d["fabricante"])
     fabricante = f"<a href='{site}' target='_blank' rel='noopener'>{_e(d['fabricante'])}</a>" if site else _e(d["fabricante"])
-    nova = _versao(d["versao_nova"], d["data_nova"]) if d["tem_atualizacao"] else ""
+    nova = _versao(d["versao_nova"], d["data_nova"]) if d["versao_nova"] or d["data_nova"] else ""
     return (f"<tr data-situacao='{d['situacao']}'><td>{_etiqueta(d['situacao'], conferido)}</td>"
-            f"<td>{_e(d['dispositivo'])}</td><td>{fabricante}</td>"
-            f"<td class='fixo'>{_versao(d['versao'], d['data'])}</td><td class='fixo'>{nova}</td></tr>")
+            f"<td>{_e(d['dispositivo'])}{_codigo(d) if d['situacao'] in ('problema', 'conferir') else ''}</td><td>{fabricante}</td>"
+            f"<td class='fixo'>{_instalada(d)}</td><td class='fixo'>{nova}</td></tr>")
 
 
 def _drivers(inv):
@@ -229,17 +241,22 @@ def _drivers(inv):
         partes.append(f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(drivers['mensagem'])}"
                       + (" Por isso, os drivers abaixo podem ter atualização que não aparece aqui." if drivers["lista"] else "")
                       + "</span></div>")
-    elif not total["com_atualizacao"] and not total["problema"]:
+    elif not total["com_atualizacao"] and not total["problema"] and not total["conferir"]:
         partes.append(f"<div class='aviso bom'>{icone('certo')}<span>O Windows Update não tem driver mais novo "
                       "para esta máquina e nenhum aparelho está com erro.</span></div>")
 
-    pendentes = [d for d in drivers["lista"] if d["situacao"] in ("problema", "desatualizado")]
+    pendentes = [d for d in drivers["lista"] if d["situacao"] in ("problema", "desatualizado", "conferir")]
+    placa = drivers.get("placa") or drivers.get("modelo")
+    if total["problema"] and placa:
+        partes.append(f"<div class='aviso'>{icone('drivers')}<span>Para achar os drivers que faltam, procure por "
+                      f"<b>{_e(placa)}</b> no site do fabricante. Comece pelo pacote de chipset, que costuma resolver "
+                      "o Controlador de barramento SM e outros aparelhos sem nome.</span></div>")
     if pendentes:
         partes.append("<div class='pecas'>" + "".join(_peca(d) for d in pendentes) + "</div>")
     if total["com_atualizacao"]:
         partes.append("""<section class='cartao'><h3>Como atualizar</h3><ol class='passos'>
 <li>Nesta máquina, abra <b>Configurações &gt; Windows Update &gt; Opções avançadas &gt; Atualizações opcionais</b>.</li>
-<li>Abra <b>Atualizações de driver</b>, marque os da lista acima e clique em <b>Baixar e instalar</b>.</li>
+<li>Abra <b>Atualizações de driver</b>, marque os que aparecem acima como <b>Desatualizado</b> e clique em <b>Baixar e instalar</b>.</li>
 <li>Reinicie o computador e rode o inventário de novo para conferir.</li></ol>
 <a class='btn' href='ms-settings:windowsupdate-optionalupdates'>Abrir atualizações opcionais</a></section>""")
     if drivers["lista"]:
