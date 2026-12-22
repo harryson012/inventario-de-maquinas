@@ -133,7 +133,7 @@ def test_paginas_do_programa(monkeypatch):
     ler = lambda rota="": urllib.request.urlopen(url + rota).read()
     assert "Montando o inventário" in ler().decode()
     s.coletar()
-    for _ in range(100):
+    for _ in range(6000):  # no Windows consulta o Windows Update de verdade
         if post(url + "coleta")["fase"] == "pronto":
             break
         time.sleep(0.05)
