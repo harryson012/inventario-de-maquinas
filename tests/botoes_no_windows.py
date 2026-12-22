@@ -155,7 +155,8 @@ ok("uma janela so, e fecha junto com ela")
 comum = {k: v for k, v in AMBIENTE.items() if k != "INVENTARIO_TESTE"}
 antiga = subprocess.Popen([str(exe)], env=comum)
 esperar(lambda: len(janelas.abertas()) == 1, 60, "a janela não abriu")
-subprocess.run(["taskkill", "/f", "/t", "/pid", str(antiga.pid)], capture_output=True)
+subprocess.run(["taskkill", "/f", "/im", "InventarioDeMaquinas.exe"], capture_output=True)  # sem levar o Edge junto
+antiga.wait(timeout=30)
 time.sleep(2)
 assert len(janelas.abertas()) == 1, "a janela deveria continuar aberta até a versão nova fechar"
 AVISO.unlink(missing_ok=True)
