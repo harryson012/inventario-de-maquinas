@@ -2,6 +2,7 @@ import base64
 import copy
 import io
 import json
+import threading
 import time
 import urllib.request
 
@@ -151,6 +152,7 @@ def test_paginas_do_programa(monkeypatch):
 
 def test_fecha_quando_a_janela_fecha(monkeypatch):
     monkeypatch.setattr("inventario.servidor.ESPERA_FECHAR", 1)
+    config.salvar(relogio="nao")
     s = Servidor(INVENTARIO_FALSO)
     conexao = urllib.request.urlopen(s.iniciar() + "vivo")
     conexao.readline()
@@ -159,3 +161,54 @@ def test_fecha_quando_a_janela_fecha(monkeypatch):
     inicio = time.monotonic()
     s.esperar_fechar()
     assert time.monotonic() - inicio < 10
+
+
+class BandejaFalsa:
+    def __init__(self):
+        self.visivel, self.avisos = False, []
+
+    def mostrar(self):
+        self.visivel = True
+
+    def esconder(self):
+        self.visivel = False
+
+    def avisar(self, titulo, texto):
+        self.avisos.append(titulo)
+
+
+def test_continua_ao_lado_do_relogio(monkeypatch):
+    monkeypatch.setattr("inventario.servidor.ESPERA_FECHAR", 0)
+    s = Servidor(INVENTARIO_FALSO)
+    s.bandeja, s.sem_janela_desde, s.teve_janela = BandejaFalsa(), 0, True
+    espera = threading.Thread(target=s.esperar_fechar)
+    espera.start()
+    time.sleep(3.5)
+    assert espera.is_alive() and s.bandeja.visivel and len(s.bandeja.avisos) == 1  # avisa uma vez só
+    s.sair({})
+    espera.join(10)
+    assert not espera.is_alive() and not s.bandeja.visivel
+
+
+def test_abrir_pelo_relogio_le_a_maquina(monkeypatch):
+    leituras = []
+    s = Servidor()
+    s.ler_ao_abrir = True
+    monkeypatch.setattr(s, "_coletar", lambda: leituras.append(1))
+    s.pagina(), s.pagina()
+    time.sleep(0.3)
+    assert len(leituras) == 1
+    s.inv, s.coleta = INVENTARIO_FALSO, {"fase": "pronto", "etapas": [], "mensagem": ""}
+    s.pagina()
+    s.lido_em -= 3600
+    s.pagina()
+    time.sleep(0.3)
+    assert len(leituras) == 2 and s.inv["drivers"]["verificacao"] == "consultando"
+
+
+def test_deixa_a_lista_para_o_sistema_de_chamados():
+    s = Servidor(INVENTARIO_FALSO)
+    ativos.registrar_este_computador(pc("PC-1", "S1X"))
+    s.salvar_ativo({"tipo": "Celular", "modelo": "Galaxy A15", "serie": "R58"})
+    maquinas = config.ler_json(config.pasta_dados() / "para-chamados.json")["maquinas"]
+    assert {m["modelo"]: m["automatica"] for m in maquinas} == {"OptiPlex 3080": True, "Galaxy A15": False}

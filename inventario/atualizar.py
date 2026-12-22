@@ -89,11 +89,11 @@ def instalar(progresso=lambda pct: None):
     return info["versao"]
 
 
-def reabrir(exe=None, veio_de=__version__):
+def reabrir(exe=None, veio_de=__version__, argumentos=()):
     """Abre o .exe já atualizado (ou recém-instalado)."""
     exe = Path(exe or sys.executable)
     ambiente = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", **{VARIAVEL: veio_de})
-    subprocess.Popen([str(exe)], env=ambiente, cwd=exe.parent, stdin=subprocess.DEVNULL,
+    subprocess.Popen([str(exe), *argumentos], env=ambiente, cwd=exe.parent, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

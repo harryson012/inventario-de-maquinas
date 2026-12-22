@@ -89,13 +89,16 @@ try:
     ok("drivers, programas, print, pasta da equipe e planilha")
 
     subprocess.run(["taskkill", "/f", "/im", "msedge.exe"], capture_output=True)
-    esperar(lambda: not rodando(), 40, "continuou aberto depois de fechar a janela")
-    ok("fecha junto com a janela")
+    time.sleep(15)
+    post(url + "config", {"relogio": "nao"})  # continuava aberto, ao lado do relógio
+    esperar(lambda: not rodando(), 40, "continuou aberto com o relógio desligado")
+    ok("fica ao lado do relogio, e fecha com a opcao desligada")
 
     antes = gravados[0].read_text(encoding="utf-8")
     time.sleep(1)
     ps(f"Invoke-CommandInDesktopPackage -PackageFamilyName '{familia}' -AppId App -Command (Join-Path (Get-AppxPackage -Name '{IDENTIDADE['nome']}').InstallLocation 'InventarioSegundoPlano.exe')")
     esperar(lambda: gravados[0].read_text(encoding="utf-8") != antes, 90, "o segundo plano não atualizou o ativo")
+    assert json.loads((dados / "para-chamados.json").read_text(encoding="utf-8"))["maquinas"]
     ok("segundo plano")
 finally:
     subprocess.run(["taskkill", "/f", "/im", "InventarioDeMaquinas.exe"], capture_output=True)

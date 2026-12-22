@@ -17,17 +17,27 @@ import time
 import urllib.error
 import urllib.request
 import winreg
+from ctypes import WinDLL, wintypes
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-from inventario import __version__, atualizar, janelas, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
+from inventario import __version__, atualizar, bandeja, janelas, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
 
 TEMP = Path(tempfile.mkdtemp())
 AVISO = TEMP / "endereco.txt"
 AMBIENTE = dict(os.environ, INVENTARIO_TESTE=str(AVISO))
 AMBIENTE.pop("INVENTARIO_DADOS", None)
 OPCOES = ["--onefile", "--noconsole", "--icon", str(RAIZ / "docs/icone.ico")]
+
+
+usuario32 = WinDLL("user32")
+usuario32.FindWindowW.restype, usuario32.FindWindowW.argtypes = wintypes.HWND, [wintypes.LPCWSTR, wintypes.LPCWSTR]
+usuario32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+
+
+def achar_relogio():
+    return usuario32.FindWindowW("InventarioDeMaquinasRelogio", None)
 
 
 def esperar(teste, segundos, oque):
@@ -148,8 +158,20 @@ def fechou():
         ["tasklist", "/fi", "imagename eq InventarioDeMaquinas.exe"], capture_output=True, text=True).stdout
 
 
+time.sleep(14)
+relogio = achar_relogio()
+assert not fechou() and relogio, "deveria continuar ao lado do relógio"
+AVISO.unlink(missing_ok=True)
+usuario32.PostMessageW(relogio, bandeja.AVISO, 0, bandeja.CLIQUE)  # clique no ícone
+esperar(lambda: len(janelas.abertas()) == 1, 40, "o clique no ícone não abriu a janela")
+usuario32.PostMessageW(relogio, bandeja.AVISO, 0, bandeja.CLIQUE)
+time.sleep(4)
+assert len(janelas.abertas()) == 1, "o segundo clique deveria só trazer a mesma janela"
+post(url + "config", {"relogio": "nao"})
+esperar(lambda: not achar_relogio(), 10, "o ícone continuou depois de desligar a opção")
+subprocess.run(["taskkill", "/f", "/im", "msedge.exe"], capture_output=True)
 esperar(fechou, 40, "o programa continuou aberto depois de fechar a janela")
-ok("uma janela so, e fecha junto com ela")
+ok("fica ao lado do relogio, abre pelo icone, e fecha com a janela se a opcao estiver desligada")
 
 # Atualização: a versão nova fecha a janela que a anterior deixou aberta
 comum = {k: v for k, v in AMBIENTE.items() if k != "INVENTARIO_TESTE"}
@@ -172,7 +194,21 @@ antes = gravados[0].read_text(encoding="utf-8")
 time.sleep(1)
 assert subprocess.run([str(exe), "--segundo-plano"], env=AMBIENTE, timeout=200).returncode == 0
 assert gravados[0].read_text(encoding="utf-8") != antes
-ok("segundo plano")
+ok("segundo plano com o relogio desligado: atualiza e fecha")
+ajustes = Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/config.json")
+ajustes.write_text(json.dumps(dict(json.loads(ajustes.read_text(encoding="utf-8")), relogio="sim")), encoding="utf-8")
+antes = gravados[0].read_text(encoding="utf-8")
+AVISO.unlink(missing_ok=True)
+residente = subprocess.Popen([str(exe), "--segundo-plano"], env=AMBIENTE)
+url = novo_endereco()
+esperar(lambda: gravados[0].read_text(encoding="utf-8") != antes, 120, "não atualizou o ativo ao iniciar com o Windows")
+assert achar_relogio() and not janelas.abertas()
+lista = json.loads((ajustes.parent / "para-chamados.json").read_text(encoding="utf-8"))["maquinas"]
+print([(m["nome"], m["automatica"], m["alertas"]) for m in lista])
+assert any(m["nome"] == socket.gethostname() and m["automatica"] for m in lista)
+assert "Montando o invent" in pagina(url)  # a leitura completa começa quando a janela abre
+esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
+ok("inicia com o Windows ao lado do relogio e deixa a lista para o sistema de chamados")
 
 # 6. Drivers: a cópia com permissão de administrador é aberta e devolve o resultado
 dados = Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas")
@@ -219,8 +255,10 @@ if winget:
     except Exception as erro:
         print("FERRAMENTA ERRO:", str(erro).encode("ascii", "replace").decode())
 
-# 7. Desinstalar
+# 7. Desinstalar, com o programa ainda aberto ao lado do relógio
+assert residente.poll() is None and achar_relogio()
 subprocess.run([str(exe), "--desinstalar", "--sem-perguntar"], env=AMBIENTE, timeout=60, check=True)
+residente.wait(timeout=30)
 esperar(lambda: not exe.exists(), 40, "o programa não foi apagado")
 assert not any(a.exists() for a in atalhos)
 assert not valor(instalar.CHAVE_INICIO, instalar.VALOR) and not valor(instalar.CHAVE_REMOVER, "DisplayName")

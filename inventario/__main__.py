@@ -9,15 +9,15 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from . import ativos, chamados, config, instalar, instalar_drivers, loja
+from . import ativos, config, instalar, instalar_drivers, loja
 from .atualizar import VARIAVEL, limpar_antigo
-from .coleta import coletar_basico, coletar_tudo
-from .drivers import coletar_drivers, contar
+from .coleta import coletar_tudo
+from .drivers import contar
 from .enviar import achar_edge
-from .janelas import fechar_anteriores
+from .janelas import fechar_anteriores, mostrar
 from .painel import do_csv, gerar_painel
 from .relatorio import alertas, salvar_csv, salvar_html, salvar_json
-from .servidor import Servidor, anotar_sessao, ja_aberto, salvar_relatorios
+from .servidor import Servidor, anotar_sessao, atualizar_ativos, ja_aberto, salvar_relatorios
 
 
 def main(argv=None):
@@ -91,19 +91,6 @@ def abrir_janela(endereco):
     webbrowser.open(endereco)
 
 
-def segundo_plano():
-    """Usado ao ligar o Windows: atualiza este computador na lista de ativos e fecha, sem abrir janela."""
-    inv = coletar_basico()
-    inv["drivers"] = coletar_drivers(inv["maquina"], consultar_internet=False)
-    for _ in range(20):  # a rede pode demorar um pouco depois de ligar
-        try:
-            ativos.registrar_este_computador(inv)
-            chamados.enviar_sozinho(config.carregar(), ativos.ler_todos())
-            return
-        except (OSError, RuntimeError):
-            time.sleep(15)
-
-
 def adotar_pasta_da_equipe():
     """Aberto de dentro da pasta da equipe, o programa já se configura para usá-la."""
     origem = Path(sys.executable).parent
@@ -111,7 +98,15 @@ def adotar_pasta_da_equipe():
         ativos.escolher_pasta(str(origem))
 
 
-def abrir_programa():
+def segundo_plano():
+    """Usado ao ligar o Windows: fica ao lado do relógio. Se a pessoa desligou isso, atualiza a lista de ativos e fecha."""
+    if config.carregar()["relogio"] == "sim":
+        abrir_programa(fundo=True)
+    else:
+        atualizar_ativos(20)
+
+
+def abrir_programa(fundo=False):
     if not loja.na_loja():
         limpar_antigo()
     veio_de = os.environ.pop(VARIAVEL, None)  # existe (mesmo vazio) quando foi o próprio programa que abriu este
@@ -119,7 +114,9 @@ def abrir_programa():
         fechar_anteriores()  # a versão anterior já fechou; falta a janela dela
     aberto = ja_aberto()
     if aberto and instalar.esta_instalado() and veio_de is None:
-        return abrir_janela(aberto)  # já está aberto: só mostra outra janela
+        if not fundo and not mostrar():  # já está aberto: só mostra a janela
+            abrir_janela(aberto)
+        return
     if loja.na_loja():
         pass  # a loja instala, registra e atualiza
     elif instalar.esta_instalado():
@@ -128,16 +125,19 @@ def abrir_programa():
         adotar_pasta_da_equipe()
 
     perguntar = instalar.no_exe() and not instalar.esta_instalado()
-    servidor = Servidor(perguntar_instalar=perguntar, veio_de=veio_de or "")
+    servidor = Servidor(perguntar_instalar=perguntar, veio_de=veio_de or "", abrir_janela=abrir_janela, em_fundo=fundo)
     endereco = servidor.iniciar()
     if not (perguntar and aberto):  # não esconde o instalado, que precisa ser fechado antes de instalar por cima
         anotar_sessao(endereco)
-    if not perguntar:
+    servidor.ler_ao_abrir = True
+    if fundo:
+        servidor.sem_janela_desde = 0
+    elif not perguntar:
         servidor.coletar()
     teste = os.environ.get("INVENTARIO_TESTE")  # o teste automático usa o endereço sem abrir janela
     if teste:
         Path(teste).write_text(endereco, encoding="utf-8")
-    else:
+    elif not fundo:
         abrir_janela(endereco)
     servidor.esperar_fechar()
 

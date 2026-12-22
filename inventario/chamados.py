@@ -5,9 +5,11 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
+from . import config as preferencias
 from .painel import alertas_da_maquina
 
 PADRAO = "http://127.0.0.1:8000"
+ARQUIVO = "para-chamados.json"  # o Sistema de Chamados deste computador lê daqui, sem precisar configurar nada
 LOCAIS = ("127.0.0.1", "localhost", "::1")
 
 
@@ -40,12 +42,19 @@ def montar(ativos):
             continue
         avisos = alertas_detalhados(a) if a["origem"] == "automatico" else []
         lista.append(dict({k: a[k] for k in ("nome", "tipo", "fabricante", "modelo", "serie", "responsavel", "setor", "patrimonio",
-                                             "detalhes", "atualizado")}, identidade=a["id"], alertas=avisos))
+                                             "detalhes", "atualizado")}, identidade=a["id"], alertas=avisos,
+                         automatica=a["origem"] == "automatico"))
     return lista
 
 
+def anotar(ativos):
+    """Deixa a lista na pasta do programa, para o Sistema de Chamados ler quando abrir."""
+    preferencias.gravar_json(preferencias.pasta_dados() / ARQUIVO, {"maquinas": montar(ativos)})
+
+
 def enviar_sozinho(config, ativos):
-    """Se a pessoa ligou a opção. O sistema de chamados pode estar fechado, e isso não é erro da leitura."""
+    """Anota sempre. Envia pelo endereço se a pessoa ligou a opção: ele pode estar fechado, e isso não é erro da leitura."""
+    anotar(ativos)
     if config["chamados_auto"]:
         try:
             enviar(config["chamados"], ativos)

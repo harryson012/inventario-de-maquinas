@@ -316,6 +316,12 @@ SCRIPT_APP = """
   el('inicio').addEventListener('change', function () {
     chamar('inicio', { quando: this.value }).then(function () { el('r-inicio').textContent = 'Salvo.'; }, function (e) { el('r-inicio').textContent = 'Não deu para mudar: ' + e.message; });
   });
+  [['relogio', 'relogio'], ['atualizar-sozinho', 'atualizar_sozinho']].forEach(function (o) {
+    if (el(o[0])) el(o[0]).addEventListener('change', function () {
+      var d = {}; d[o[1]] = this.checked ? 'sim' : 'nao';
+      chamar('config', d).then(function () { el('r-inicio').textContent = 'Salvo.'; }, function (e) { el('r-inicio').textContent = 'Não deu para salvar: ' + e.message; });
+    });
+  });
   el('salvar-pasta').addEventListener('click', function () {
     el('r-pasta').textContent = 'Verificando...';
     chamar('pasta', { caminho: el('pasta').value }).then(function () { location.reload(); }, function (e) { el('r-pasta').textContent = 'Não deu para usar: ' + e.message; });

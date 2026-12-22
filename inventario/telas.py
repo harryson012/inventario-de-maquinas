@@ -123,14 +123,21 @@ def ajustes(programa):
     equipe = config["pasta_equipe"]
     distribuir = "<button class='btn claro' id='distribuir'>Preparar para os outros computadores</button>" if equipe and programa["no_exe"] and not programa["loja"] else ""
     if programa["loja"]:
-        inicio = """<p>Na lista que abre, ligue <b>Inventário de Máquinas</b>. Ele atualiza os dados desta máquina na lista de ativos, sem abrir janela, e fecha sozinho.</p>
+        inicio = """<p>Na lista que abre, ligue <b>Inventário de Máquinas</b>. Ele fica ao lado do relógio e mantém os dados desta máquina em dia na lista de ativos, sem abrir janela.</p>
 <select id='inicio' hidden></select><a class='btn claro' style='margin:0' href='ms-settings:startupapps'>Abrir aplicativos de inicialização</a>"""
         origem = "instalado pela Microsoft Store, que cuida das atualizações"
     else:
         aviso = "" if programa["instalado"] else "<p>Instale o programa para usar esta opção.</p>"
-        inicio = f"""{aviso}<p>Em segundo plano, ele atualiza os dados desta máquina na lista de ativos e fecha sozinho.</p>
+        inicio = f"""{aviso}<p>Ao lado do relógio, ele mantém os dados desta máquina em dia na lista de ativos, sem abrir janela.</p>
 <select class='campo' id='inicio' aria-label='Iniciar com o Windows'{'' if programa['instalado'] else ' disabled'}>{_opcoes(INICIOS, programa['inicio'])}</select>"""
         origem = "instalado neste computador" if programa["instalado"] else "aberto sem instalar"
+
+    def marcado(chave):
+        return " checked" if config[chave] == "sim" else ""
+    inicio += f"""<label class='marcar' style='margin:16px 0 0'><input type='checkbox' id='relogio'{marcado('relogio')}> Continuar ao lado do relógio quando eu fechar a janela</label>"""
+    if not programa["loja"]:
+        inicio += f"""<label class='marcar' style='margin:12px 0 0'><input type='checkbox' id='atualizar-sozinho'{marcado('atualizar_sozinho')}{'' if programa['instalado'] else ' disabled'}>
+Atualizar sozinho quando a janela estiver fechada</label>"""
     return _topo("Ajustes", "Valem para este usuário do Windows.") + f"""<div class='ajustes'>
 <section class='cartao larga'><h3>Cor do programa</h3><div class='cores'>{cores}</div>
 <div class='linha' style='margin-top:18px'><label for='modo' style='font-weight:700'>Modo</label>
@@ -142,12 +149,13 @@ e a aba Ativos soma todos. Deixe vazio para usar só este computador.</p>
 <button class='btn' id='salvar-pasta'>Usar esta pasta</button>{distribuir}</div><p class='recado' id='r-pasta' role='status'></p></section>
 <section class='cartao larga'><h3>Sistema de chamados</h3>
 <p>Envia as máquinas da aba Ativos para o <a href='https://github.com/harryson012/sistema-de-chamados' target='_blank' rel='noopener' style='color:inherit'>Sistema de Chamados</a>,
-com os problemas de cada uma. Lá, um clique abre o chamado já preenchido. Ele precisa estar aberto neste computador.</p>
+com os problemas de cada uma. Lá, um clique abre o chamado já preenchido. Se ele está neste computador, a lista chega sozinha.
+Este botão envia na hora.</p>
 <div class='linha'><input class='campo' id='chamados' value='{_e(config['chamados'] or PADRAO)}' aria-label='Endereço do sistema de chamados'>
 <button class='btn' id='enviar-chamados'>Enviar máquinas</button></div>
 <label class='marcar' style='margin:14px 0 0'><input type='checkbox' id='chamados-auto'{' checked' if config['chamados_auto'] or not config['chamados'] else ''}> Continuar enviando sozinho sempre que o inventário rodar</label>
 <p class='recado' id='r-chamados' role='status'></p></section>
-<section class='cartao'><h3>Iniciar com o Windows</h3>{inicio}<p class='recado' id='r-inicio' role='status'></p></section>
+<section class='cartao'><h3>Iniciar e atualizar</h3>{inicio}<p class='recado' id='r-inicio' role='status'></p></section>
 <section class='cartao'><h3>Sobre</h3><p>Versão {__version__}, {origem}.
 Para remover, use Configurações &gt; Aplicativos.
 <a href='https://github.com/harryson012/inventario-de-maquinas/blob/main/PRIVACIDADE.md' target='_blank' rel='noopener' style='color:inherit'>Política de privacidade</a>.</p><button class='btn claro' id='abrir-relatorios' style='margin:0'>Abrir a pasta dos relatórios</button>

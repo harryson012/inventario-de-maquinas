@@ -19,21 +19,30 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ativos, atualizar, chamados, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, loja, telas
+from . import ativos, atualizar, chamados, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, janelas, loja, telas
+from .bandeja import Bandeja
 from .painel import dos_ativos, gerar_painel
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
 
 ESPERA_ABRIR = 90   # segundos para a janela aparecer
+LEITURA_VELHA = 30 * 60    # segundos: ao abrir a janela depois disso, lê a máquina de novo
+ENTRE_ATIVOS = 3600        # segundos entre uma atualização da lista de ativos e outra, com a janela fechada
+ENTRE_BUSCAS = 6 * 3600    # segundos entre uma procura de versão nova e outra
 ESPERA_FECHAR = 8   # segundos sem janela até o programa fechar (recarregar a página leva menos que isso)
 
 
 class Servidor:
-    def __init__(self, inv=None, abrir_navegador=webbrowser.open, encerrar=None, perguntar_instalar=False, veio_de=""):
+    def __init__(self, inv=None, abrir_navegador=webbrowser.open, encerrar=None, perguntar_instalar=False, veio_de="", abrir_janela=None, em_fundo=False):
         self.inv = inv
         self.veio_de = veio_de
         self.abrir_navegador = abrir_navegador
         self.encerrar = encerrar or self._reabrir_e_sair
         self.perguntar_instalar = perguntar_instalar
+        self.abrir_janela = abrir_janela or abrir_navegador
+        self.ler_ao_abrir = False  # ligado pelo programa: a leitura começa quando a janela aparece
+        self.lido_em = time.monotonic() if inv else None
+        self.em_fundo = em_fundo
+        self.teve_janela = False
         self.coleta = {"fase": "pronto" if inv else "coletando", "etapas": [], "mensagem": ""}
         self.estado = {"fase": "parado", "pct": 0, "mensagem": ""}
         self.estado_drivers = self.estado_ferramenta = {"fase": "fim"}
@@ -48,23 +57,61 @@ class Servidor:
         self.http.daemon_threads = True
         self.host = f"127.0.0.1:{self.http.server_address[1]}"
         self.endereco = f"http://{self.host}/{self.codigo}/"
+        self.bandeja = Bandeja(config.NOME, "InventarioDeMaquinasRelogio", self.mostrar_janela, self.fim.set)
 
     def iniciar(self):
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         return self.endereco
 
+    def mostrar_janela(self):
+        self.esperar_janela()
+        if not janelas.mostrar():
+            self.abrir_janela(self.endereco)
+
+    def esperar_janela(self):
+        self.sem_janela_desde = time.monotonic() + ESPERA_ABRIR - ESPERA_FECHAR
+
+    def fica_no_relogio(self):
+        return config.carregar()["relogio"] == "sim" and not self.perguntar_instalar
+
     def esperar_fechar(self):
-        """Segura o programa aberto até a última janela fechar (ou alguém pedir para sair)."""
+        """Segura o programa aberto: até a última janela fechar, ou até 'Sair' se ele fica ao lado do relógio."""
+        if self.fica_no_relogio():
+            self.bandeja.mostrar()
+        tentativas = 20 if self.em_fundo else 1  # ao ligar o Windows, a rede demora um pouco
+        proximos_ativos = time.monotonic() + (0 if self.em_fundo else ENTRE_ATIVOS)
+        proxima_busca = time.monotonic() + 60
         while not self.fim.wait(1):
             ocupado = self.estado["fase"] in ("baixando", "pronto") or self.instalando
-            if not self.janelas and not ocupado and time.monotonic() - self.sem_janela_desde > ESPERA_FECHAR:
+            if self.janelas or ocupado or time.monotonic() - self.sem_janela_desde <= ESPERA_FECHAR:
+                continue
+            if not self.bandeja.visivel:
                 break
+            self._avisar_relogio()
+            if time.monotonic() > proximos_ativos:
+                proximos_ativos = time.monotonic() + ENTRE_ATIVOS
+                threading.Thread(target=atualizar_ativos, args=(tentativas,), daemon=True).start()
+                tentativas = 1
+            elif time.monotonic() > proxima_busca:
+                proxima_busca = time.monotonic() + ENTRE_BUSCAS
+                if config.carregar()["atualizar_sozinho"] == "sim" and instalar.esta_instalado() and not loja.na_loja():
+                    self.atualizar({})
+        self.bandeja.esconder()
+        janelas.fechar_anteriores()
+        time.sleep(0.5)  # dá tempo de o ícone sumir
         shutil.rmtree(self.print.parent, ignore_errors=True)
+
+    def _avisar_relogio(self):
+        if self.teve_janela and not config.carregar()["avisou_relogio"]:
+            config.salvar(avisou_relogio="sim")
+            self.bandeja.avisar("O Inventário de Máquinas continua aberto",
+                                "Clique no ícone para abrir. Para sair de vez: botão direito no ícone > Sair.")
 
     # ---------- coleta e páginas ----------
 
     def coletar(self):
         """Lê a máquina em segundo plano. A tela aparece antes de o Windows Update responder."""
+        self.lido_em = time.monotonic()
         threading.Thread(target=self._coletar, daemon=True).start()
 
     def _coletar(self):
@@ -111,6 +158,8 @@ class Servidor:
         preferencias = config.carregar()
         if self.perguntar_instalar:
             return telas.instalacao(preferencias, instalar.exe_instalado().exists(), preferencias["pasta_equipe"])
+        if self.ler_ao_abrir:
+            self._ler_se_precisar()
         if self.inv is None:
             return telas.abertura(preferencias)
         programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(),
@@ -123,6 +172,18 @@ class Servidor:
         pagina = gerar_html(self.inv, programa)
         self.inv.pop("atualizado_de", None)  # as novidades aparecem uma vez só
         return pagina
+
+    def _ler_se_precisar(self):
+        """Aberto ao lado do relógio desde cedo, mostra os dados de agora, e não os da manhã."""
+        with self.trava:
+            comecar = self.lido_em is None or (self.inv is None and self.coleta["fase"] == "erro")
+            if comecar:
+                self.coleta = {"fase": "coletando", "etapas": [], "mensagem": ""}
+                self.lido_em = time.monotonic()
+        if comecar:
+            self.coletar()
+        elif self.inv and time.monotonic() - self.lido_em > LEITURA_VELHA:
+            self.verificar_drivers({})
 
     # ---------- o que os botões fazem ----------
 
@@ -199,7 +260,10 @@ class Servidor:
         return {"ok": True}
 
     def mudar_config(self, dados):
-        return config.salvar(**{k: str(v) for k, v in dados.items() if k in ("cor", "modo", "chamados_auto")})
+        novo = config.salvar(**{k: str(v) for k, v in dados.items() if k in ("cor", "modo", "chamados_auto", "relogio", "atualizar_sozinho")})
+        if "relogio" in dados and instalar.no_exe():
+            self.bandeja.mostrar() if self.fica_no_relogio() else self.bandeja.esconder()
+        return novo
 
     def mudar_inicio(self, dados):
         if not instalar.esta_instalado():
@@ -211,6 +275,7 @@ class Servidor:
         ativos.escolher_pasta(dados.get("caminho"))
         if self.inv:
             ativos.registrar_este_computador(self.inv)
+        self._enviar_sozinho()
         return {"ok": True}
 
     def enviar_chamados(self, dados):
@@ -237,14 +302,18 @@ class Servidor:
 
     def salvar_ativo(self, dados):
         ativos.salvar_ativo(dados)
+        self._enviar_sozinho()
         return {"ok": True}
 
     def dar_baixa(self, dados):
         ativos.dar_baixa(dados.get("id"), dados.get("baixado"))
+        self._enviar_sozinho()
         return {"ok": True}
 
     def importar(self, dados):
-        return ativos.importar(str(dados.get("nome", "")), str(dados.get("conteudo", "")))
+        resultado = ativos.importar(str(dados.get("nome", "")), str(dados.get("conteudo", "")))
+        self._enviar_sozinho()
+        return resultado
 
     def instalar_programa(self, dados):
         fechar_outro(self.endereco)
@@ -258,6 +327,8 @@ class Servidor:
             if self.perguntar_instalar:
                 self.perguntar_instalar = False
                 self.coletar()
+        if self.fica_no_relogio():
+            self.bandeja.mostrar()
         return {"ok": True}
 
     def sair(self, _dados):
@@ -273,6 +344,8 @@ class Servidor:
             if self.estado["fase"] == "baixando":
                 return self.estado
             self.estado = {"fase": "baixando", "pct": 0, "mensagem": ""}
+        # A janela se fecha sozinha antes do fim, então quem estava aberto é decidido agora.
+        self.reabrir_com = [] if self.janelas or not self.bandeja.visivel else [instalar.SEGUNDO_PLANO]
         threading.Thread(target=self._instalar, daemon=True).start()
         return self.estado
 
@@ -288,9 +361,10 @@ class Servidor:
         self.estado = {"fase": "pronto", "pct": 100, "mensagem": nova}
         threading.Timer(2.5, self.encerrar).start()  # dá tempo de a página mostrar o aviso
 
-    @staticmethod
-    def _reabrir_e_sair():
-        atualizar.reabrir()
+    def _reabrir_e_sair(self):
+        self.bandeja.esconder()
+        time.sleep(0.5)
+        atualizar.reabrir(argumentos=self.reabrir_com)
         os._exit(0)
 
     def progresso(self, _dados):
@@ -376,6 +450,7 @@ class Servidor:
                 self.end_headers()
                 with servidor.trava:
                     servidor.janelas += 1
+                    servidor.teve_janela = True
                 try:
                     while not servidor.fim.wait(1.5):
                         self.wfile.write(b": aberto\n\n")
@@ -403,6 +478,20 @@ class Servidor:
                 pass
 
         return Tratador
+
+
+def atualizar_ativos(tentativas):
+    """Lê o básico deste computador e atualiza a lista de ativos, sem consultar a internet nem abrir janela."""
+    inv = coleta.coletar_basico()
+    inv["drivers"] = drivers.coletar_drivers(inv["maquina"], consultar_internet=False)
+    for n in range(tentativas):  # a rede pode demorar um pouco depois de ligar
+        try:
+            ativos.registrar_este_computador(inv)
+            chamados.enviar_sozinho(config.carregar(), ativos.ler_todos())
+            return
+        except (OSError, RuntimeError):
+            if n + 1 < tentativas:
+                time.sleep(15)
 
 
 def pasta_relatorios():
@@ -444,7 +533,11 @@ def fechar_outro(meu):
     outro = ja_aberto()
     if outro and outro != meu:
         _chamar(outro, "sair")
-        time.sleep(3)
+        for _ in range(20):
+            time.sleep(0.5)
+            if not ja_aberto():
+                break
+        time.sleep(3)  # o arquivo do programa ainda demora um pouco para ser solto
 
 
 def anotar_sessao(endereco):

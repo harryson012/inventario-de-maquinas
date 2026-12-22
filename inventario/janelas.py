@@ -1,4 +1,4 @@
-"""Fecha as janelas que a versão anterior deixou abertas, depois de atualizar ou instalar."""
+"""Encontra as janelas do programa: traz para a frente, ou fecha as que a versão anterior deixou abertas."""
 
 import socket
 import sys
@@ -43,3 +43,20 @@ def fechar_anteriores():
         for janela in janelas:
             enviar(janela, FECHAR, 0, 0)
     return len(janelas)
+
+
+def mostrar():
+    """Traz para a frente a janela que já está aberta. Devolve False se não há nenhuma."""
+    janelas = abertas()
+    if not janelas:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    usuario = ctypes.WinDLL("user32")
+    for funcao in (usuario.IsIconic, usuario.SetForegroundWindow):
+        funcao.argtypes = [wintypes.HWND]
+    usuario.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    if usuario.IsIconic(janelas[0]):
+        usuario.ShowWindow(janelas[0], 9)  # SW_RESTORE
+    usuario.SetForegroundWindow(janelas[0])
+    return True

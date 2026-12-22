@@ -14,7 +14,7 @@ CHAVE_INICIO = r"Software\Microsoft\Windows\CurrentVersion\Run"
 CHAVE_REMOVER = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\InventarioDeMaquinas"
 VALOR = "InventarioDeMaquinas"
 SEGUNDO_PLANO = "--segundo-plano"
-INICIOS = {"nao": "Não iniciar", "fundo": "Em segundo plano, sem abrir janela", "janela": "Abrir a janela do programa"}
+INICIOS = {"nao": "Não iniciar", "fundo": "Ao lado do relógio, sem abrir janela", "janela": "Abrir a janela do programa"}
 
 
 def pasta_programa():
@@ -142,6 +142,8 @@ def desinstalar(perguntar=True):
                                   "não serão apagados.", pergunta=True):
         return
     import winreg
+    from .servidor import fechar_outro
+    fechar_outro("")  # aberto ao lado do relógio, ele não deixaria apagar o arquivo
     mudar_inicio("nao")
     executar(SCRIPT_REMOVER_ATALHOS, 60, _ambiente())
     try:
