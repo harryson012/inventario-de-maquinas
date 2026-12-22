@@ -35,7 +35,7 @@ class Servidor:
         self.perguntar_instalar = perguntar_instalar
         self.coleta = {"fase": "pronto" if inv else "coletando", "etapas": [], "mensagem": ""}
         self.estado = {"fase": "parado", "pct": 0, "mensagem": ""}
-        self.estado_drivers = {"fase": "fim"}
+        self.estado_drivers = self.estado_ferramenta = {"fase": "fim"}
         self.trava = threading.Lock()
         self.instalando = False  # drivers ou ferramenta em instalação: não pode fechar no meio
         self.janelas = 0
@@ -161,11 +161,21 @@ class Servidor:
             if self.instalando:
                 raise RuntimeError("já existe uma instalação em andamento")
             self.instalando = True
+        self.estado_ferramenta = {"fase": "instalando"}
+        threading.Thread(target=self._instalar_ferramenta, args=(qual,), daemon=True).start()
+        return {"ok": True}
+
+    def _instalar_ferramenta(self, qual):
         try:
             aviso = fabricantes.instalar_ferramenta(qual)
-            return {"aviso": aviso, "aberta": fabricantes.abrir_ferramenta(qual)}
+            self.estado_ferramenta = {"fase": "fim", "erro": "", "aviso": aviso, "aberta": fabricantes.abrir_ferramenta(qual)}
+        except Exception as erro:  # qualquer falha precisa aparecer na tela
+            self.estado_ferramenta = {"fase": "fim", "erro": str(erro)}
         finally:
             self.instalando = False
+
+    def ver_ferramenta(self, _dados):
+        return self.estado_ferramenta
 
     def reiniciar(self, _dados):
         if sys.platform != "win32":
@@ -291,6 +301,7 @@ class Servidor:
                  "instalar": self.instalar_programa, "so-abrir": self.so_abrir, "sair": self.sair,
                  "drivers-instalar": self.instalar_drivers, "drivers-estado": self.ver_drivers, "reiniciar": self.reiniciar,
                  "verificar-drivers": self.verificar_drivers, "ferramenta": self.instalar_ferramenta,
+                 "ferramenta-estado": self.ver_ferramenta,
                  "versao": self.versao, "atualizar": self.atualizar, "progresso": self.progresso,
                  "print": self.tirar_print, "relatorio": self.enviar_relatorio}
 

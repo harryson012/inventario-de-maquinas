@@ -40,6 +40,12 @@ CODIGOS_PCI = {"8086": "intel", "10DE": "nvidia", "1002": "amd", "1022": "amd", 
 
 def do_aparelho(driver):
     """Fabricante do componente, pelo código do hardware ou pelo nome do fornecedor do driver."""
+    quem = _pelo_codigo(driver)
+    # O link da Realtek é só de rede: o som vem do fabricante da placa-mãe.
+    return "" if quem == "realtek" and driver["classe"].upper() != "NET" else quem
+
+
+def _pelo_codigo(driver):
     codigo = driver.get("codigo_hardware", "").upper()
     achou = re.search(r"VEN_([0-9A-F]{4})", codigo)
     if achou and achou.group(1) in CODIGOS_PCI:
@@ -64,8 +70,6 @@ def sugerir(maquina, drivers):
     for d in drivers["lista"]:
         quem = do_aparelho(d)
         if quem and quem != computador and (d["situacao"] != "ok" or d["classe"].upper() in ("DISPLAY", "NET", "BLUETOOTH")):
-            if quem == "realtek" and d["classe"].upper() != "NET":
-                continue  # o som da Realtek vem do fabricante da placa-mãe
             aparelhos = motivos.setdefault(quem, [])
             if d["dispositivo"] not in aparelhos:
                 aparelhos.append(d["dispositivo"])

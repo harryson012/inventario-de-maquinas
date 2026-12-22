@@ -21,7 +21,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-from inventario import atualizar, enviar, instalar  # noqa: E402
+from inventario import atualizar, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
 
 TEMP = Path(tempfile.mkdtemp())
 AVISO = TEMP / "endereco.txt"
@@ -153,7 +153,52 @@ assert subprocess.run([str(exe), "--segundo-plano"], env=AMBIENTE, timeout=200).
 assert gravados[0].read_text(encoding="utf-8") != antes
 ok("segundo plano")
 
-# 6. Desinstalar
+# 6. Drivers: a cópia com permissão de administrador é aberta e devolve o resultado
+dados = Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas")
+estado = dados / instalar_drivers.ARQUIVO
+estado.unlink(missing_ok=True)
+subprocess.run([str(exe), instalar_drivers.ARGUMENTO, str(estado), "00000000-0000-0000-0000-000000000000"],
+               env=AMBIENTE, timeout=400, check=True)
+print(json.loads(estado.read_text(encoding="utf-8")))
+assert "não oferece mais" in json.loads(estado.read_text(encoding="utf-8"))["erro"]
+codigo = "import sys; sys.frozen = True; sys.executable = sys.argv[1]; from inventario import instalar_drivers as i; print(i.pedir(sys.argv[2:]))"
+r = subprocess.run([sys.executable, "-c", codigo, str(exe), "00000000-0000-0000-0000-000000000000"], cwd=RAIZ,
+                   env=AMBIENTE, timeout=400, capture_output=True)
+print(r.stdout.decode("cp1252", "replace")[:300], r.stderr.decode("cp1252", "replace")[-600:])
+assert r.returncode == 0
+ok("instalador de drivers com permissao de administrador")
+
+# Baixar e instalar de verdade: aqui não há driver pendente, então usa uma atualização comum pequena, pelo mesmo código
+busca = ("$s = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); "
+         "$s.Search('IsInstalled=0 and IsHidden=0 and Type=''Software''').Updates | Sort-Object MaxDownloadSize | "
+         "ForEach-Object { $_.Identity.UpdateID + ' ' + $_.MaxDownloadSize + ' ' + $_.Title }")
+lista = subprocess.run(["powershell", "-NoProfile", "-Command", busca], capture_output=True, text=True, timeout=400).stdout.strip().splitlines()
+print("pendentes:", [t[:110].encode("ascii", "replace").decode() for t in lista])
+leve = next((t for t in lista if "Defender" in t or "Security Intelligence" in t), None)
+if leve:
+    fim = instalar_drivers.executar([leve.split()[0]], lambda e: None, "IsInstalled=0 and IsHidden=0 and Type='Software'")
+    print("INSTALACAO REAL:", json.dumps(fim))
+
+# Ferramentas e links dos fabricantes
+winget = fabricantes.achar_winget()
+print("winget:", bool(winget))
+for nome, f in fabricantes.FERRAMENTAS.items():
+    if winget and f.get("pacote"):
+        r = subprocess.run([winget, "show", "--id", f["pacote"], "--exact", "--source", "winget", "--accept-source-agreements"], capture_output=True)
+        print("PACOTE", nome, f["pacote"], r.returncode)
+    try:
+        pedido = urllib.request.Request(f["site"], headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140 Safari/537.36", "Accept": "text/html"})
+        with urllib.request.urlopen(pedido, timeout=25) as resposta:
+            print("LINK", nome, resposta.status, resposta.url)
+    except Exception as erro:
+        print("LINK", nome, "ERRO", str(erro)[:80], f["site"])
+if winget:
+    try:
+        print("FERRAMENTA:", repr(fabricantes.instalar_ferramenta("intel")), fabricantes.abrir_ferramenta("intel"))
+    except Exception as erro:
+        print("FERRAMENTA ERRO:", str(erro).encode("ascii", "replace").decode())
+
+# 7. Desinstalar
 subprocess.run([str(exe), "--desinstalar", "--sem-perguntar"], env=AMBIENTE, timeout=60, check=True)
 esperar(lambda: not exe.exists(), 40, "o programa não foi apagado")
 assert not any(a.exists() for a in atalhos)
@@ -161,7 +206,7 @@ assert not valor(instalar.CHAVE_INICIO, instalar.VALOR) and not valor(instalar.C
 assert gravados[0].is_file()
 ok("desinstalou sem apagar os ativos")
 
-# 7. Atualizar: uma cópia marcada como 0.0.1 vira a última versão publicada
+# 8. Atualizar: uma cópia marcada como 0.0.1 vira a última versão publicada
 init = RAIZ / "inventario/__init__.py"
 original = init.read_text(encoding="utf-8")
 try:

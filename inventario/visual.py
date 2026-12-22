@@ -294,7 +294,13 @@ SCRIPT_APP = """
     var recado = el('r-ferramenta'), nome = b.dataset.nome, todos = document.querySelectorAll('.ferramenta');
     todos.forEach(function (o) { o.disabled = true; });
     recado.textContent = 'Baixando e instalando ' + nome + '. Leva alguns minutos, e o Windows pode pedir permissão.';
-    chamar('ferramenta', { id: b.dataset.id }).then(function (r) {
+    chamar('ferramenta', { id: b.dataset.id }).then(function esperar() {
+      return chamar('ferramenta-estado').then(function (r) {
+        if (r.fase !== 'fim') return new Promise(function (ok) { setTimeout(ok, 1500); }).then(esperar);
+        if (r.erro) throw new Error(r.erro);
+        return r;
+      });
+    }).then(function (r) {
       recado.textContent = nome + (r.aberta ? ' está instalado e foi aberto. ' : ' está instalado. Abra pelo Menu Iniciar. ') + 'Procure as atualizações por lá e depois volte aqui e clique em Verificar de novo. ' + r.aviso;
     }, function (e) { recado.textContent = 'Não deu para instalar ' + nome + ': ' + e.message + '.'; }).then(function () { todos.forEach(function (o) { o.disabled = false; }); });
   }); });

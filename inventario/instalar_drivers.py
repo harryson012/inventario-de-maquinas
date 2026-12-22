@@ -148,15 +148,12 @@ def pedir(codigos):
     pedido = Pedido(cbSize=ctypes.sizeof(Pedido), fMask=0x40, lpVerb="runas", lpFile=sys.executable, nShow=0,
                     lpParameters=f'{ARGUMENTO} "{arquivo_estado()}" {",".join(codigos)}')
     shell = ctypes.WinDLL("shell32", use_last_error=True)
-    antes = os.environ.pop("_PYI_APPLICATION_HOME_DIR", None)
     os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     try:
         aceito = shell.ShellExecuteExW(ctypes.byref(pedido))
         erro = ctypes.get_last_error()
     finally:
         os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
-        if antes is not None:
-            os.environ["_PYI_APPLICATION_HOME_DIR"] = antes
     if not aceito:
         raise RuntimeError("a permissão de administrador não foi dada" if erro == 1223
                            else f"o Windows não abriu o instalador (erro {erro})")
