@@ -149,7 +149,8 @@ assert "Harry est" in post(url + "pedidos")["lista"]
 simples = TEMP / "simples.py"
 simples.write_text(f"import sys, json; sys.path.insert(0, {str(RAIZ)!r}); import ctypes; from inventario import saude\n"
                    f"open({str(TEMP / 'simples.json')!r}, 'w').write(json.dumps([bool(ctypes.windll.shell32.IsUserAnAdmin()), saude.coletar_saude()]))", encoding="utf-8")
-subprocess.run(["runas", "/trustlevel:0x20000", f'"{sys.executable}" "{simples}"'.replace('"', '\\"')], capture_output=True, stdin=subprocess.DEVNULL)
+r = subprocess.run(f'runas /trustlevel:0x20000 "{sys.executable} {simples}"', capture_output=True, text=True, stdin=subprocess.DEVNULL)
+print("SAUDE runas", r.returncode, (r.stdout + r.stderr).encode("ascii", "replace").decode()[:200].replace("\n", " "))
 for _ in range(60):
     time.sleep(1)
     if (TEMP / "simples.json").exists():
