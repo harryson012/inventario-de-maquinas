@@ -67,7 +67,7 @@ def test_endereco_do_github_tem_tamanho_limitado():
 
 
 def test_servidor_so_atende_com_o_codigo_e_o_host_certos():
-    s = Servidor(INVENTARIO_FALSO, abrir_navegador=lambda url: None)
+    s = logado(INVENTARIO_FALSO, abrir_navegador=lambda url: None)
     endereco = s.iniciar()
     assert b"PC-SUPORTE-01" in urllib.request.urlopen(endereco).read()
     assert post(endereco + "progresso")["fase"] == "parado"

@@ -16,7 +16,7 @@ SCRIPT = """
   }
   addEventListener('resize', function () { encaixar(document.querySelector('.aba[aria-selected=true]')); });
   function abrir(nome) {
-    if (!document.getElementById('v-' + nome)) nome = 'painel';
+    if (!document.getElementById('v-' + nome)) nome = (document.getElementById('v-painel') || document.querySelector('.vista') || { id: 'v-painel' }).id.slice(2);
     var primeira = !onde;
     abas.forEach(function (a) { a.setAttribute('aria-selected', String(a.dataset.vista === nome)); if (a.dataset.vista === nome) encaixar(a, true); });
     var recarga = primeira && (performance.getEntriesByType('navigation')[0] || {}).type === 'reload';
@@ -107,7 +107,7 @@ SCRIPT_PROGRAMA = """
   var base = location.pathname;
   window.chamar = function (acao, dados) {
     return fetch(base + acao, { method: 'POST', body: JSON.stringify(dados || {}) }).then(
-      function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'erro'); return j; }); },
+      function (r) { return r.json().then(function (j) { if (r.status === 401 && !document.querySelector('.porta, .faixa')) location.reload(); if (!r.ok) throw new Error(j.erro || 'erro'); return j; }); },
       function () { throw new Error('o programa foi fechado. Abra o Inventário de Máquinas de novo.'); });
   };
   new EventSource(base + 'vivo');
@@ -146,6 +146,76 @@ SCRIPT_INSTALAR = """
 """
 
 # Abas Ativos e Ajustes.
+# Pedir ajuda: serve dentro do programa e na página de quem não tem conta.
+SCRIPT_AJUDA = """
+(function () {
+  var el = function (i) { return document.getElementById(i); }; if (!el('form-ajuda')) return;
+  var arquivo = el('p-print'), foto = el('ver-print');
+  function mostrarPrint() {
+    var f = arquivo.files[0]; if (foto.src) URL.revokeObjectURL(foto.src); foto.hidden = !f; el('tirar-print').hidden = !f; if (f) foto.src = URL.createObjectURL(f); else foto.removeAttribute('src');
+  }
+  arquivo.addEventListener('change', mostrarPrint); el('escolher-print').addEventListener('click', function () { arquivo.click(); });
+  el('tirar-print').addEventListener('click', function () { arquivo.value = ''; mostrarPrint(); });
+  document.addEventListener('paste', function (e) {
+    var f = [].filter.call(e.clipboardData.files, function (f) { return /^image\\/(png|jpeg)$/.test(f.type); })[0];
+    if (!f || el('v-ajuda').hidden || document.querySelector('dialog[open]')) return;
+    e.preventDefault(); var d = new DataTransfer(); d.items.add(f); arquivo.files = d.files; mostrarPrint();
+  });
+  el('form-ajuda').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var botao = el('enviar-pedido'), recado = el('r-ajuda'); botao.disabled = true; recado.textContent = 'Enviando...';
+    new Promise(function (ok, nao) {
+      var f = arquivo.files[0]; if (!f) return ok(''); if (f.size > 10e6) return nao(new Error('o print passa de 10 MB'));
+      var leitor = new FileReader(); leitor.onload = function () { ok(leitor.result); }; leitor.onerror = function () { nao(new Error('não deu para ler o print')); }; leitor.readAsDataURL(f);
+    }).then(function (print) {
+      return chamar('pedir', { descricao: el('p-descricao').value, nome: el('p-nome').value, setor: el('p-setor').value, urgente: el('p-urgente').checked, print: print });
+    }).then(function () {
+      el('p-descricao').value = ''; el('p-urgente').checked = false; arquivo.value = ''; mostrarPrint(); recado.textContent = 'Pedido enviado. Acompanhe a resposta em Seus pedidos.'; olharPedidos();
+    }).catch(function (e) { recado.textContent = 'Não deu para enviar: ' + e.message + '.'; }).then(function () { botao.disabled = false; });
+  });
+  function olharPedidos() { chamar('pedidos').then(function (r) { if (el('pedidos').innerHTML !== r.lista) el('pedidos').innerHTML = r.lista; }).catch(function () {}); }
+  document.addEventListener('vista', function (e) { if (e.detail === 'ajuda') olharPedidos(); });
+  setInterval(function () { if (!el('v-ajuda').hidden) olharPedidos(); }, 10000);
+
+  // Resolveu? A nota e o que ainda está errado vão para a equipe
+  var avaliando = {};
+  el('pedidos').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-avaliar]'); if (!b) return; avaliando = { id: b.dataset.avaliar, resolvido: !!b.dataset.resolvido };
+    el('form-avaliar').reset(); el('r-avaliar').textContent = ''; el('av-notas').hidden = !avaliando.resolvido;
+    el('av-titulo').textContent = avaliando.resolvido ? 'Que nota você dá ao atendimento?' : 'O que ainda está errado?'; el('av-rotulo').textContent = avaliando.resolvido ? 'Comentário, se quiser' : 'O chamado volta para a equipe com este texto';
+    el('d-avaliar').showModal();
+  });
+  el('form-avaliar').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var n = this.querySelector('[name=nota]:checked');
+    chamar('avaliar', { id: avaliando.id, resolvido: avaliando.resolvido, nota: avaliando.resolvido && n ? +n.value : 0, comentario: el('av-comentario').value }).then(function () { el('d-avaliar').close(); olharPedidos(); },
+      function (e) { el('r-avaliar').textContent = 'Não deu para enviar: ' + e.message + '.'; });
+  });
+  document.querySelectorAll('#d-avaliar [data-fechar]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+})();
+"""
+
+# A porta: entrar, criar a primeira conta, recuperar a senha e guardar o código.
+SCRIPT_ENTRAR = """
+(function () {
+  var el = function (i) { return document.getElementById(i); }, forms = [].slice.call(document.querySelectorAll('[data-login]'));
+  function ir() { location.reload(); }
+  forms.forEach(function (f) { f.addEventListener('submit', function (ev) {
+    ev.preventDefault(); var recado = f.querySelector('.recado'), botao = f.querySelector('.btn.largo'), d = {}; [].forEach.call(f.elements, function (c) { if (c.name) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; });
+    recado.textContent = ''; botao.disabled = true; botao.classList.add('enviando');
+    chamar(f.dataset.login, d).then(function (r) { if (!r.codigo) return ir(); forms.forEach(function (o) { o.hidden = true; }); document.querySelector('.sem-conta').hidden = true; el('codigo').textContent = r.codigo; el('codigo-novo').hidden = false; el('copiar-codigo').focus(); },
+      function (e) { recado.textContent = e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.'; botao.disabled = false; botao.classList.remove('enviando'); var s = f.querySelector('[type=password], [name=senha]'); s.focus(); s.select(); });
+  }); });
+  document.querySelectorAll('[data-trocar]').forEach(function (b) { b.addEventListener('click', function () { var u = b.closest('form').elements.usuario.value; forms.forEach(function (f) { f.hidden = !f.hidden; if (!f.hidden) { f.elements.usuario.value = u; (u ? f.elements[f.dataset.login === 'entrar' ? 'senha' : 'codigo'] : f.elements.usuario).focus(); } }); }); });
+  document.querySelectorAll('.ver').forEach(function (b) { b.addEventListener('click', function () { var c = b.previousElementSibling, mostrar = c.type === 'password'; c.type = mostrar ? 'text' : 'password'; b.setAttribute('aria-pressed', String(mostrar)); b.setAttribute('aria-label', mostrar ? 'Esconder a senha' : 'Mostrar a senha'); c.focus(); }); });
+  document.querySelectorAll('.maiusculas').forEach(function (p) { var c = p.parentNode.querySelector('input'); ['keydown', 'keyup'].forEach(function (n) { c.addEventListener(n, function (ev) { if (ev.getModifierState) p.hidden = !ev.getModifierState('CapsLock'); }); }); c.addEventListener('blur', function () { p.hidden = true; }); });
+  document.querySelectorAll('[data-forca]').forEach(function (q) { el(q.dataset.forca).addEventListener('input', function () {
+    var s = this.value, n = s.length < 8 ? 0 : 1 + (s.length >= 12) + (/[a-z]/i.test(s) && /[^a-z]/i.test(s) && s.length >= 10); n = Math.min(n, 3); q.dataset.nivel = s ? Math.max(n, .5) : 0; q.querySelector('span').textContent = !s ? 'Use 8 caracteres ou mais' : ['Curta demais', 'Serve, mas pode ser maior', 'Boa', 'Forte'][n];
+  }); });
+  if (el('codigo-ok')) el('codigo-ok').addEventListener('click', ir);
+  if (el('copiar-codigo')) el('copiar-codigo').addEventListener('click', function () { var b = this.querySelector('span'); navigator.clipboard.writeText(el('codigo').textContent).then(function () { b.textContent = 'Copiado'; }, function () { getSelection().selectAllChildren(el('codigo')); b.textContent = 'Aperte Ctrl+C para copiar'; }); });
+  document.querySelectorAll('[data-de-novo]').forEach(function (b) { b.addEventListener('click', function () { location.reload(); }); });
+})();
+"""
+
 SCRIPT_APP = """
 (function () {
   var el = function (i) { return document.getElementById(i); }, raiz = document.documentElement;
@@ -214,46 +284,6 @@ SCRIPT_APP = """
   document.querySelectorAll('[data-ajuda]').forEach(function (b) { b.addEventListener('click', function () {
     if (!el('p-descricao').value) el('p-descricao').value = b.dataset.ajuda; location.hash = 'ajuda'; el('p-descricao').focus();
   }); });
-  var arquivo = el('p-print'), foto = el('ver-print');
-  function mostrarPrint() {
-    var f = arquivo.files[0]; if (foto.src) URL.revokeObjectURL(foto.src); foto.hidden = !f; el('tirar-print').hidden = !f; if (f) foto.src = URL.createObjectURL(f); else foto.removeAttribute('src');
-  }
-  arquivo.addEventListener('change', mostrarPrint); el('escolher-print').addEventListener('click', function () { arquivo.click(); });
-  el('tirar-print').addEventListener('click', function () { arquivo.value = ''; mostrarPrint(); });
-  document.addEventListener('paste', function (e) {
-    var f = [].filter.call(e.clipboardData.files, function (f) { return /^image\\/(png|jpeg)$/.test(f.type); })[0];
-    if (!f || el('v-ajuda').hidden || document.querySelector('dialog[open]')) return;
-    e.preventDefault(); var d = new DataTransfer(); d.items.add(f); arquivo.files = d.files; mostrarPrint();
-  });
-  el('form-ajuda').addEventListener('submit', function (ev) {
-    ev.preventDefault(); var botao = el('enviar-pedido'), recado = el('r-ajuda'); botao.disabled = true; recado.textContent = 'Enviando...';
-    new Promise(function (ok, nao) {
-      var f = arquivo.files[0]; if (!f) return ok(''); if (f.size > 10e6) return nao(new Error('o print passa de 10 MB'));
-      var leitor = new FileReader(); leitor.onload = function () { ok(leitor.result); }; leitor.onerror = function () { nao(new Error('não deu para ler o print')); }; leitor.readAsDataURL(f);
-    }).then(function (print) {
-      return chamar('pedir', { descricao: el('p-descricao').value, nome: el('p-nome').value, setor: el('p-setor').value, urgente: el('p-urgente').checked, print: print });
-    }).then(function () {
-      el('p-descricao').value = ''; el('p-urgente').checked = false; arquivo.value = ''; mostrarPrint(); recado.textContent = 'Pedido enviado. Acompanhe a resposta em Seus pedidos.'; olharPedidos();
-    }).catch(function (e) { recado.textContent = 'Não deu para enviar: ' + e.message + '.'; }).then(function () { botao.disabled = false; });
-  });
-  function olharPedidos() { chamar('pedidos').then(function (r) { if (el('pedidos').innerHTML !== r.lista) el('pedidos').innerHTML = r.lista; }).catch(function () {}); }
-  document.addEventListener('vista', function (e) { if (e.detail === 'ajuda') olharPedidos(); });
-  setInterval(function () { if (!el('v-ajuda').hidden) olharPedidos(); }, 10000);
-
-  // Resolveu? A nota e o que ainda está errado vão para a equipe
-  var avaliando = {};
-  el('pedidos').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-avaliar]'); if (!b) return; avaliando = { id: b.dataset.avaliar, resolvido: !!b.dataset.resolvido };
-    el('form-avaliar').reset(); el('r-avaliar').textContent = ''; el('av-notas').hidden = !avaliando.resolvido;
-    el('av-titulo').textContent = avaliando.resolvido ? 'Que nota você dá ao atendimento?' : 'O que ainda está errado?'; el('av-rotulo').textContent = avaliando.resolvido ? 'Comentário, se quiser' : 'O chamado volta para a equipe com este texto';
-    el('d-avaliar').showModal();
-  });
-  el('form-avaliar').addEventListener('submit', function (ev) {
-    ev.preventDefault(); var n = this.querySelector('[name=nota]:checked');
-    chamar('avaliar', { id: avaliando.id, resolvido: avaliando.resolvido, nota: avaliando.resolvido && n ? +n.value : 0, comentario: el('av-comentario').value }).then(function () { el('d-avaliar').close(); olharPedidos(); },
-      function (e) { el('r-avaliar').textContent = 'Não deu para enviar: ' + e.message + '.'; });
-  });
-
   // O que ocupa espaço
   function tamanho(b) { var u = ['bytes', 'KB', 'MB', 'GB', 'TB'], n = 0; while (b >= 1024 && n < 4) { b /= 1024; n++; } return b.toLocaleString('pt-BR', { maximumFractionDigits: b < 10 && n ? 1 : 0 }) + ' ' + u[n]; }
   function novo(tipo, texto, classe) { var n = document.createElement(tipo); if (texto) n.textContent = texto; if (classe) n.className = classe; return n; }
@@ -333,12 +363,11 @@ SCRIPT_APP = """
   function mostrarCodigo(r) { el('codigo').textContent = r.codigo; el('codigo-titulo').textContent = r.de ? 'Entregue este código a ' + r.de : 'Guarde este código'; el('d-codigo').showModal(); }
   el('codigo-ok').addEventListener('click', function () { location.reload(); });
   el('d-codigo').addEventListener('cancel', function (ev) { ev.preventDefault(); });
-  document.querySelectorAll('[data-login], [data-conta]').forEach(function (f) { f.addEventListener('submit', function (ev) {
+  document.querySelectorAll('[data-conta]').forEach(function (f) { f.addEventListener('submit', function (ev) {
     ev.preventDefault(); var recado = f.querySelector('.recado') || f.closest('.item, .cartao').querySelector('.recado'), botao = f.querySelector('.btn:not([type=button])'); recado.textContent = ''; botao.disabled = true;
-    chamar(f.dataset.login || f.dataset.conta, dadosDe(f)).then(function (r) { if (r.codigo) return mostrarCodigo(r); if (r.recado) { recado.textContent = r.recado; return f.reset(); } location.reload(); },
+    chamar(f.dataset.conta, dadosDe(f)).then(function (r) { if (r.codigo) return mostrarCodigo(r); if (r.recado) { recado.textContent = r.recado; return f.reset(); } location.reload(); },
       function (e) { recado.textContent = e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.'; }).then(function () { botao.disabled = false; });
   }); });
-  document.querySelectorAll('[data-esqueci]').forEach(function (b) { b.addEventListener('click', function () { b.closest('.item, .cartao').querySelectorAll('form').forEach(function (f) { f.hidden = !f.hidden; }); }); });
   document.querySelectorAll('[data-mudar]').forEach(function (b) { b.addEventListener('click', function () {
     var d = { id: b.dataset.mudar }; if (b.dataset.papel) d.papel = b.dataset.papel; else d.ativa = !!b.dataset.ativa;
     chamar('conta-mudar', d).then(function () { location.reload(); }, function (e) { b.closest('.item, .cartao').querySelector('.recado').textContent = 'Não deu para mudar: ' + e.message + '.'; });
@@ -561,6 +590,8 @@ _ICONES = {
     "processador": "<rect x='7' y='7' width='10' height='10' rx='1.5'/><path d='M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'/>",
     "bateria": "<rect x='3' y='8' width='16' height='9' rx='2'/><path d='M22 11v3M7 11v3M11 11v3'/>",
     "protecao": "<path d='M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'/>",
+    "sair": "<path d='M14 4H5v16h9M10 12h11M17 8l4 4-4 4'/>",
+    "olho": "<path d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'/><circle cx='12' cy='12' r='2.8'/>",
     "modo": "<circle cx='12' cy='12' r='9'/><path d='M12 3v18a9 9 0 0 0 0-18z' fill='currentColor'/>",
 }
 

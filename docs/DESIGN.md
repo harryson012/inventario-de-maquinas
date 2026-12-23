@@ -23,6 +23,10 @@ O Inventário olha **para dentro de um aparelho**. A marca é uma peça de monta
 
 Ajustes não usa peça: são duas folhas, a do computador e a da equipe.
 
+## A porta
+
+O formulário fica à esquerda, liso. À direita, um monitor se monta peça por peça, de baixo para cima. O vidro saiu do login: nada do inventário é enviado para a tela antes de a pessoa entrar.
+
 ## Sinais (`inventario/estilo.py`, bloco SINAIS)
 
 | Grupo | Valores |
@@ -35,7 +39,7 @@ Ajustes não usa peça: são duas folhas, a do computador e a da equipe.
 
 ## Vidro
 
-Aparece quando a placa compacta se abre por cima do conteúdo, no celular e no login, que deixa ver que há uma tela atrás sem mostrar nada dela.
+Aparece quando a placa compacta se abre por cima do conteúdo, e no celular.
 
 ## Movimento
 

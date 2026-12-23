@@ -11,7 +11,7 @@ import pytest
 
 from inventario import ativos, bateria, config, contas, espaco, etiqueta, pedidos, programas, telas, troca
 from inventario.painel import dos_ativos, gerar_painel
-from inventario.servidor import COM_LOGIN, PAGINAS_COM_LOGIN, Servidor
+from inventario.servidor import PAGINAS_COM_LOGIN, SEM_LOGIN, Servidor
 from tests.test_ativos import pc
 from tests.test_botoes import logado, post
 from tests.test_relatorio import INVENTARIO_FALSO
@@ -35,14 +35,18 @@ def ler(url):
     return urllib.request.urlopen(url).read().decode()
 
 
-def test_sem_login_so_o_que_e_de_quem_usa():
+def test_nada_aparece_antes_do_login():
     ativos.registrar_este_computador(pc("PC-DO-CHEFE", "S9"))
     ativos.salvar_ativo({"tipo": "Celular", "modelo": "Aparelho secreto"})
-    url = Servidor(INVENTARIO_FALSO).iniciar()
+    s = Servidor(INVENTARIO_FALSO)
+    url = s.iniciar()
     pagina = ler(url)
-    assert "Crie a conta do administrador" in pagina and "PC-DO-CHEFE" not in pagina and "Aparelho secreto" not in pagina
-    assert "id='form-ajuda'" in pagina and "Saúde e segurança" in pagina and "Informar a compra" not in pagina
-    for acao in COM_LOGIN:
+    assert "Crie a sua conta" in pagina and "data-login='criar'" in pagina
+    for segredo in ("PC-DO-CHEFE", "Aparelho secreto", "id='v-painel'", "Saúde e segurança", "form-ajuda", INVENTARIO_FALSO["programas"][0]["nome"]):
+        assert segredo not in pagina, segredo
+    fechadas = set(s.acoes) - SEM_LOGIN
+    assert {"abrir", "verificar-drivers", "drivers-instalar", "limpar", "lixeira", "reiniciar", "print", "relatorio", "ativo"} <= fechadas and SEM_LOGIN <= set(s.acoes)
+    for acao in fechadas:
         assert recusa(url + acao) == (401, "entre com a sua conta"), acao
     for rota in PAGINAS_COM_LOGIN:
         with pytest.raises(urllib.error.HTTPError) as erro:
@@ -50,7 +54,33 @@ def test_sem_login_so_o_que_e_de_quem_usa():
         assert erro.value.code == 401, rota
     assert recusa(url + "config", {"cor": "azul"})[1] == "entre com a sua conta"
     assert post(url + "config", {"modo": "escuro"})["modo"] == "escuro"
+
+
+def test_pedir_ajuda_sem_conta():
+    s = Servidor(INVENTARIO_FALSO)
+    url = s.iniciar()
+    pagina = ler(url + "?ajuda")
+    assert "id='form-ajuda'" in pagina and "Entrar na conta" in pagina and "id='v-painel'" not in pagina and "id='v-ativos'" not in pagina
     post(url + "pedir", {"descricao": "Teste", "nome": "Ana"})
+    assert "Teste" in post(url + "pedidos")["lista"]
+    assert "Lendo os dados" in Servidor().pagina(ajuda=True)
+
+
+def test_fechar_a_janela_pede_login_de_novo(monkeypatch):
+    from inventario import servidor
+    monkeypatch.setattr(servidor, "ESPERA_FECHAR", 0)
+    contas.criar("Harry", "harry", "segredo-123", contas.ADMIN)
+    for lembrar in (False, True):
+        s = Servidor(INVENTARIO_FALSO)
+        s.entrar({"usuario": "harry", "senha": "segredo-123", "lembrar": lembrar})
+        assert s.conta()
+        s.sem_janela_desde = 0
+        config.salvar(relogio="nao")
+        s.esperar_fechar()
+        assert bool(s.conta()) == lembrar
+    guardada = config.pasta_dados() / contas.SESSAO
+    config.gravar_json(guardada, {"codigo": contas.lembrada()})  # como a 2.1.0 deixava
+    assert not contas.lembrada()
 
 
 def test_criar_entrar_sair_e_recuperar():
@@ -61,13 +91,15 @@ def test_criar_entrar_sair_e_recuperar():
     codigo = post(url + "criar", dados)["codigo"]
     assert "Todos os ativos" in ler(url) and "Contas da equipe" in ler(url)
     assert "já existe" in recusa(url + "criar", dict(dados, usuario="invasor"))[1]
+    assert not contas.lembrada()
+    post(url + "entrar", {"usuario": "harry", "senha": SENHA, "lembrar": True})
     guardado = (config.pasta_dados() / contas.ARQUIVO).read_text(encoding="utf-8")
     assert SENHA not in guardado and codigo not in guardado and contas.lembrada() not in guardado
     outro = Servidor(INVENTARIO_FALSO)  # o programa abriu de novo: continua conectado
     assert outro.conta()["usuario"] == "harry"
     velha = outro.sessao
     post(url + "conta-sair")
-    assert contas.da_sessao(velha) is None and "<h3>Entrar</h3>" in ler(url) and "Todos os ativos" not in ler(url)
+    assert contas.da_sessao(velha) is None and "Entre na sua conta" in ler(url) and "Todos os ativos" not in ler(url)
     assert recusa(url + "entrar", {"usuario": "harry", "senha": "errada-123"})[1] == recusa(url + "entrar", {"usuario": "ninguem", "senha": "errada-123"})[1]
     post(url + "entrar", {"usuario": " HARRY ", "senha": SENHA})
     assert "Todos os ativos" in ler(url) and not contas.lembrada()  # sem marcar, vale só enquanto o programa está aberto
@@ -114,11 +146,11 @@ def test_contas_valem_na_pasta_da_equipe(tmp_path):
         contas.criar("Bia", "bia", "senha-da-bia")
     (config.pasta_dados() / contas.COPIA).unlink()
     pagina = s.pagina()  # sem cópia, não oferece criar outra conta de administrador
-    assert "é nela que ficam as contas" in pagina and "Crie a conta do administrador" not in pagina
+    assert "é nela que ficam as contas" in pagina and "Crie a sua conta" not in pagina
     (tmp_path / "fora-do-ar").rename(nova)
     (com_contas / contas.ARQUIVO).write_text('{"contas": [estragado', encoding="utf-8")
     s.escolher_pasta({"caminho": str(com_contas)})
-    assert "não abre" in s.pagina() and "Crie a conta do administrador" not in s.pagina()
+    assert "não abre" in s.pagina() and "Crie a sua conta" not in s.pagina()
 
 
 def test_programas_da_equipe():

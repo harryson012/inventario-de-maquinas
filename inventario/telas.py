@@ -40,38 +40,11 @@ em Configurações &gt; Aplicativos.</p>{nota}
 
 # ---------- login ----------
 
-def _trancada():
-    """Peças lisas atrás do vidro do login: mostram que há uma tela ali, sem mostrar nada dela."""
-    return "<div class='trancada'><div class='atras' aria-hidden='true'>" + "<i></i>" * 8 + "</div>"
-
-
-def entrar(programa, titulo, texto):
-    """No lugar de Ativos e de Ajustes, enquanto ninguém entrou."""
-    def campo(nome, rotulo, tipo="text", extra=""):
-        return f"<label>{rotulo}<input class='campo' name='{nome}' type='{tipo}' required maxlength='200' {extra}></label>"
-    if programa["erro_contas"]:
-        return _topo(titulo, texto) + f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(programa['erro_contas'][:1].upper() + programa['erro_contas'][1:])}. Confira a rede e abra esta aba de novo.</span></div>"
-    recado = "<p class='recado' role='alert'></p>"
-    if not programa["tem_conta"]:
-        return _topo(titulo, texto) + _trancada() + f"""<section class='cartao login'><h3>Crie a conta do administrador</h3><p>Esta parte agora pede login. A primeira conta é a de quem cuida do inventário, e ela cadastra as outras.</p>
-<form data-login='criar'>{campo('nome', 'Seu nome')}{campo('usuario', 'Usuário', extra="autocapitalize='none' autocomplete='username' placeholder='Ex.: harry'")}
-{campo('senha', f'Senha, com {contas.MINIMO_SENHA} caracteres ou mais', 'password', f"minlength='{contas.MINIMO_SENHA}' autocomplete='new-password'")}{campo('repetir', 'Repita a senha', 'password', "autocomplete='new-password'")}
-{recado}<button class='btn'>Criar conta</button></form></section></div>"""
-    return _topo(titulo, texto) + _trancada() + f"""<section class='cartao login'><h3>Entrar</h3>
-<form data-login='entrar'><p>Use a conta que o administrador criou para você. O Painel e o Pedir ajuda não precisam de senha.</p>{campo('usuario', 'Usuário', extra="autocapitalize='none' autocomplete='username'")}{campo('senha', 'Senha', 'password', "autocomplete='current-password'")}
-<label class='marcar'><input type='checkbox' name='lembrar' checked>Continuar conectado neste computador por {contas.DIAS_LEMBRADO} dias</label>{recado}
-<div class='linha'><button class='btn'>Entrar</button><button type='button' class='btn claro' data-esqueci>Esqueci a senha</button></div></form>
-<form data-login='recuperar' hidden><p>Use o código que apareceu quando a conta foi criada. Se não tem o código, peça a um administrador para trocar a sua senha em Ajustes.</p>
-{campo('usuario', 'Usuário', extra="autocapitalize='none'")}{campo('codigo', 'Código de recuperação', extra="autocomplete='off' placeholder='XXXXX-XXXXX-XXXXX-XXXXX'")}{campo('senha', 'Senha nova', 'password', f"minlength='{contas.MINIMO_SENHA}' autocomplete='new-password'")}
-{recado}<div class='linha'><button class='btn'>Trocar a senha</button><button type='button' class='btn claro' data-esqueci>Voltar</button></div></form></section></div>"""
-
-
 def _contas(programa):
     eu = programa["conta"]
     minha = f"""<section class='item'><h3>Minha conta</h3><p><b>{_e(eu['nome'])}</b>, usuário {_e(eu['usuario'])}, {contas.PAPEIS[eu['papel']].lower()}</p>
 <form class='linha' data-conta='conta-senha'><input class='campo' type='password' name='atual' required placeholder='Senha atual' aria-label='Senha atual' autocomplete='current-password'>
-<input class='campo' type='password' name='nova' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha nova' aria-label='Senha nova' autocomplete='new-password'><button class='btn claro'>Trocar senha</button>
-<button type='button' class='btn claro' id='sair-da-conta'>Sair da conta</button></form><p class='recado' role='status'></p></section>"""
+<input class='campo' type='password' name='nova' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha nova' aria-label='Senha nova' autocomplete='new-password'><button class='btn claro'>Trocar senha</button></form><p class='recado' role='status'></p></section>"""
     if eu["papel"] != contas.ADMIN:
         return minha
     linhas = ""
@@ -83,7 +56,7 @@ def _contas(programa):
             f"<form class='linha' data-conta='conta-trocar'><input type='hidden' name='id' value='{c['id']}'><input class='campo' type='password' name='nova' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha nova' aria-label='Senha nova de {_e(c['nome'])}' autocomplete='new-password'>"
             "<button class='btn claro mini'>Trocar senha</button></form></div>")
         linhas += f"<li><div><b>{_e(c['nome'])}</b><small>{_e(c['usuario'])}, {contas.PAPEIS[c['papel']].lower()}{'' if c['ativa'] else ', desativada'}</small></div>{botoes}</li>"
-    return minha + f"""<section class='item'><h3>Contas da equipe</h3><p>As contas valem em todos os computadores com a mesma pasta da equipe. O técnico usa Ativos e Ajustes; só o administrador cuida das contas.</p>
+    return minha + f"""<section class='item'><h3>Contas da equipe</h3><p>As contas valem em todos os computadores com a mesma pasta da equipe. O técnico usa o programa inteiro; só o administrador cuida das contas.</p>
 <ul class='lista contas'>{linhas}</ul><form class='linha' style='margin-top:16px' data-conta='conta-nova'><input class='campo' name='nome' required maxlength='80' placeholder='Nome' aria-label='Nome da conta nova'>
 <input class='campo' name='usuario' required maxlength='40' autocapitalize='none' placeholder='Usuário' aria-label='Usuário da conta nova'><input class='campo' type='password' name='senha' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha provisória' aria-label='Senha da conta nova' autocomplete='new-password'>
 <select class='campo' name='papel' aria-label='Papel da conta nova'>{_opcoes({contas.TECNICO: 'Técnico', contas.ADMIN: 'Administrador'}, contas.TECNICO)}</select><button class='btn'>Criar conta</button></form><p class='recado' role='status'></p></section>"""
@@ -239,8 +212,6 @@ def _quando_trocar(lista):
 
 
 def ativos(programa, inv):
-    if not programa["conta"]:
-        return entrar(programa, "Ativos", "Computadores, tablets e celulares, contados por modelo.")
     if programa["erro_ativos"]:
         return _topo("Ativos", "Computadores, tablets e celulares, contados por modelo.") + (
             f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(programa['erro_ativos'])}. "
@@ -309,8 +280,6 @@ def _do_cabo(portatil):
 # ---------- Ajustes ----------
 
 def ajustes(programa):
-    if not programa["conta"]:
-        return entrar(programa, "Ajustes", "Cor, pasta da equipe, início com o Windows e contas.")
     config = programa["config"]
     cores = "".join(f"<button class='cor' data-cor='{c}' aria-pressed='{str(c == config['cor']).lower()}'><i data-amostra='{c}'></i>{nome}</button>"
                     for c, nome in CORES.items())

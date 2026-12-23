@@ -6,6 +6,8 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 ![Testes](https://github.com/harryson012/inventario-de-maquinas/actions/workflows/testes.yml/badge.svg)
 
+![Tela de entrada](docs/entrar.png)
+
 ![Painel do relatório](docs/relatorio.png)
 
 ![Aba de drivers](docs/drivers.png)
@@ -53,7 +55,7 @@ A consulta precisa de internet e pode levar alguns minutos. Se a consulta falhar
 
 ## Pedir ajuda
 
-A pessoa escreve o que está acontecendo, cola um print com Ctrl+V e clica em **Enviar pedido**, na aba **Pedir ajuda**. O pedido vai para a pasta da equipe com o nome e os problemas do computador, e o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) 1.6.0 ou mais novo transforma em chamado. A resposta aparece em **Seus pedidos** e num aviso ao lado do relógio.
+A pessoa escreve o que está acontecendo, cola um print com Ctrl+V e clica em **Enviar pedido**, na aba **Pedir ajuda**, ou na tela de entrada, sem precisar de conta. O pedido vai para a pasta da equipe com o nome e os problemas do computador, e o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) 1.6.0 ou mais novo transforma em chamado. A resposta aparece em **Seus pedidos** e num aviso ao lado do relógio.
 
 Para funcionar entre computadores, todos precisam usar a mesma pasta em **Ajustes > Pasta da equipe**, inclusive o que tem o Sistema de Chamados. Quem acessa a pasta consegue ler os pedidos.
 
@@ -61,9 +63,11 @@ Depois de resolvido, a pessoa dá uma nota de 1 a 5 ou diz que não resolveu. Ne
 
 ## Login
 
-As abas **Ativos**, **Estoque**, **Licenças** e **Ajustes** e a lista de programas da equipe pedem login. Painel, Drivers, Discos e Pedir ajuda são de quem usa o computador e continuam sem senha.
+O programa pede login antes de mostrar qualquer tela, a cada vez que a janela abre. Quem marca **Continuar conectado por 30 dias** entra direto naquele computador. A leitura da máquina, o ícone ao lado do relógio e a lista da equipe funcionam mesmo sem ninguém conectado.
 
-A primeira conta criada é a do **administrador**, que cadastra as outras em **Ajustes > Contas da equipe**. O **técnico** usa Ativos e Ajustes, mas não mexe nas contas. As contas ficam na pasta da equipe e valem em todos os computadores que usam a mesma pasta: crie a sua antes de distribuir o programa. Cada conta tem um código de recuperação, mostrado uma vez.
+Quem só precisa de suporte não tem conta: na tela de entrada, **Peça ajuda sem entrar** abre o pedido e as respostas daquele computador, e mais nada.
+
+A primeira conta criada é a do **administrador**, que cadastra as outras em **Ajustes > Contas da equipe**. O **técnico** usa o programa inteiro, mas não mexe nas contas. As contas ficam na pasta da equipe e valem em todos os computadores que usam a mesma pasta: crie a sua antes de distribuir o programa. Cada conta tem um código de recuperação, mostrado uma vez.
 
 O login fecha as telas do programa, não a pasta. Quem consegue gravar na pasta da equipe pelo Windows ainda alcança os arquivos dela, inclusive o das contas (com as senhas embaralhadas). Dê acesso à pasta só a quem precisa.
 
@@ -198,6 +202,7 @@ inventario/
   troca.py       quando trocar cada computador
   estoque.py     peças, movimentos e gasto por máquina
   licencas.py    licenças: compradas, em uso e vencimento
+  telas_entrar.py  tela de entrada e pedido de ajuda sem conta
   telas_estoque.py  telas de Estoque e Licenças
   etiqueta.py    etiquetas com QR Code
   espaco.py      o que ocupa o disco e a limpeza dos temporários

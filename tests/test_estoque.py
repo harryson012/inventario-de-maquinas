@@ -101,7 +101,7 @@ def test_telas_e_acoes_pedem_login():
     assert "Cabo &lt;b&gt;" in pagina and "2 em uso, 1 comprada" in pagina and "Cabo <b>" not in pagina and "Antivírus <i>" not in pagina
     s.sair_da_conta({})
     fora = s.pagina()
-    assert "id='v-estoque'" in fora and "Cabo" not in fora and "Antivírus &lt;" not in fora
+    assert "Entre na sua conta" in fora and "id='v-estoque'" not in fora and "Cabo" not in fora and "Antivírus &lt;" not in fora
     url = s.iniciar()
     try:
         for acao in ("peca", "peca-arquivar", "movimento", "servico", "manutencao", "licenca", "licenca-excluir"):

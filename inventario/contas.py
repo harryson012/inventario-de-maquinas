@@ -289,12 +289,17 @@ def entrar(conta_id, lembrar=False):
         conta["sessoes"] = [*validas, {"codigo": _marca(codigo), "vence": vence}][-MAXIMO_SESSOES:]
         _gravar(contas)
     if lembrar:
-        config.gravar_json(config.pasta_dados() / SESSAO, {"codigo": codigo})
+        config.gravar_json(config.pasta_dados() / SESSAO, {"codigo": codigo, "da": PORTA})
     return codigo
 
 
+PORTA = 2
+
+
 def lembrada():
-    return str(config.ler_json(config.pasta_dados() / SESSAO).get("codigo") or "")
+    """A sessão guardada neste computador. A de antes do login na entrada (2.2.0) não vale: a pessoa entra uma vez."""
+    salva = config.ler_json(config.pasta_dados() / SESSAO)
+    return str(salva.get("codigo") or "") if salva.get("da") == PORTA else ""
 
 
 def da_sessao(codigo):

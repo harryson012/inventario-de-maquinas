@@ -13,7 +13,7 @@ from .drivers import contar
 from .fabricantes import FERRAMENTAS, catalogo_microsoft, do_aparelho, sugerir
 from .historico import PRAZO_AVISO
 from .saude import dias_sem_atualizar, problemas as problemas_de_saude
-from .visual import ESTILO, FAVICON, LOGO, SCRIPT, SCRIPT_APP, SCRIPT_BOTOES, SCRIPT_MODO, SCRIPT_PROGRAMA, icone
+from .visual import ESTILO, FAVICON, LOGO, SCRIPT, SCRIPT_AJUDA, SCRIPT_APP, SCRIPT_BOTOES, SCRIPT_MODO, SCRIPT_PROGRAMA, icone
 
 # Colunas do CSV: uma linha por máquina, para abrir no Excel e comparar várias.
 COLUNAS_CSV = [
@@ -533,17 +533,21 @@ piscar e a rede pode cair por alguns segundos, então salve o que estiver aberto
 <button class="btn" id="drv-instalar">Instalar</button></div></dialog>"""
 
 
+def _janela_avaliar():
+    notas = "".join(f"<label class='chip nota'><input type='radio' name='nota' value='{n}'>{n}</label>" for n in range(1, 6))
+    return f"""<dialog id="d-avaliar"><h2 id="av-titulo"></h2><form id="form-avaliar"><div id="av-notas"><p>De 1, muito ruim, a 5, muito bom.</p><div class="linha" style="margin-bottom:14px">{notas}</div></div>
+<label><span id="av-rotulo"></span><textarea id="av-comentario" maxlength="1000"></textarea></label><p class="recado" id="r-avaliar" role="alert"></p>
+<div class="botoes"><button type="button" class="btn claro" data-fechar>Cancelar</button><button class="btn">Enviar</button></div></form></dialog>"""
+
+
 def _janelas_do_programa():
     """Código de recuperação, quem tem um programa e a avaliação do atendimento."""
-    notas = "".join(f"<label class='chip nota'><input type='radio' name='nota' value='{n}'>{n}</label>" for n in range(1, 6))
     return f"""
 <dialog id="d-codigo"><h2 id="codigo-titulo">Guarde este código</h2><p>Ele troca a senha da conta se ela for esquecida, e aparece só esta vez. Anote num lugar seguro, fora deste computador.</p>
 <p class="codigo" id="codigo"></p><div class="botoes"><button class="btn" id="codigo-ok">Já guardei</button></div></dialog>
 <dialog id="d-quem"><h2 id="quem-titulo"></h2><ul class="lista mudou" id="quem-lista"></ul><div class="botoes" style="margin-top:16px"><button class="btn claro" data-fechar>Fechar</button></div></dialog>
 <dialog id="d-lixeira"><h2>Esvaziar a lixeira</h2><p>Os arquivos que estão nela são apagados de vez e não dá para recuperar.</p><div class="botoes"><button class="btn claro" data-fechar>Cancelar</button><button class="btn" id="lixeira-sim">Esvaziar</button></div></dialog>
-<dialog id="d-avaliar"><h2 id="av-titulo"></h2><form id="form-avaliar"><div id="av-notas"><p>De 1, muito ruim, a 5, muito bom.</p><div class="linha" style="margin-bottom:14px">{notas}</div></div>
-<label><span id="av-rotulo"></span><textarea id="av-comentario" maxlength="1000"></textarea></label><p class="recado" id="r-avaliar" role="alert"></p>
-<div class="botoes"><button type="button" class="btn claro" data-fechar>Cancelar</button><button class="btn">Enviar</button></div></form></dialog>"""
+{_janela_avaliar()}"""
 
 
 def _marca():
@@ -561,10 +565,12 @@ def _faixa(acoes):
     return f'<header class="nav faixa">{_marca()}{acoes}</header>'
 
 
-def moldura(titulo, meio, corpo, scripts, config=None, acoes=""):
-    """Página completa: barra do topo, cores escolhidas e os scripts."""
+def moldura(titulo, meio, corpo, scripts, config=None, acoes="", solta=False):
+    """Página completa: barra do topo, cores escolhidas e os scripts. 'solta' não tem barra: o corpo ocupa tudo."""
     config = config or {"cor": "padrao", "modo": ""}
     codigo = "".join(f"<script>{s}</script>\n" for s in scripts)
+    if not solta:
+        corpo = f"""{_menu(meio, acoes) if meio else _faixa(acoes)}<div class="{'quadro' if meio else ''}"><main>{corpo}</main></div>"""
     return f"""<!DOCTYPE html>
 <html lang="pt-BR" data-cor="{_e(config['cor'])}" data-modo="{_e(config['modo'])}">
 <head>
@@ -576,7 +582,7 @@ def moldura(titulo, meio, corpo, scripts, config=None, acoes=""):
 <style>{ESTILO}</style>
 </head>
 <body>
-{_menu(meio, acoes) if meio else _faixa(acoes)}<div class="{'quadro' if meio else ''}"><main>{corpo}</main></div>
+{corpo}
 {codigo}</body>
 </html>
 """
@@ -607,12 +613,13 @@ def gerar_html(inv, programa=None):
     abas = "<i class='encaixe' aria-hidden='true'></i>" + "".join(
         f"<div class='grupo' role='presentation'><span>{_e(titulo)}</span></div>" + "".join(aba(v, nomes[v]) for v in quais) for titulo, quais in grupos)
     secoes = "".join(f"<div class='vista' role='tabpanel' id='v-{v}'>{corpo}</div>" for v, _, corpo in vistas)
+    sair = f"""<button class="acao" id="sair-da-conta" title="Sair da conta de {_e(programa['conta']['nome'])}">{icone('sair')}<span>Sair, {_e(programa['conta']['nome'].split(' ')[0])}</span></button>\n""" if programa and programa["conta"] else ""
     acoes = f"""<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
 <button class="acao" id="b-atualizar"{' hidden' if programa and programa["loja"] else ''} title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
 <button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}<span>Claro ou escuro</span></button>
-<button class="acao" id="recolher" title="Recolher ou abrir o menu" aria-label="Recolher ou abrir o menu">{icone('recolher')}<span>Recolher menu</span></button></div>"""
+{sair}<button class="acao" id="recolher" title="Recolher ou abrir o menu" aria-label="Recolher ou abrir o menu">{icone('recolher')}<span>Recolher menu</span></button></div>"""
     rodape = f"{_janelas(inv)}{_janela_drivers() + _janelas_do_programa() if programa else ''}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
-    scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_APP] * bool(programa)
+    scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_AJUDA, SCRIPT_APP] * bool(programa)
     return moldura(f"Inventário de {maquina}", f'<div class="abas" role="tablist">{abas}</div>', secoes, scripts,
                    programa and programa["config"], acoes).replace("</main></div>\n", f"</main>\n{rodape}\n</div>\n", 1)
 

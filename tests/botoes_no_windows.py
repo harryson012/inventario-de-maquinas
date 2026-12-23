@@ -111,10 +111,10 @@ assert valor(instalar.CHAVE_REMOVER, "DisplayName") == "Inventário de Máquinas
 ok("instalou, com atalhos e inicio com o Windows")
 
 # 2. Abertura, relatório e ativos
-assert "Montando o invent" in pagina(url) or "v-painel" in pagina(url)
+assert "Crie a sua conta" in pagina(url)  # nada aparece antes do login
 esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
 html = pagina(url)
-assert "v-ativos" in html and "v-ajustes" in html and socket.gethostname() in html
+assert "id='v-painel'" not in html and "id='v-ativos'" not in html and "id='form-ajuda'" in pagina(url + "?ajuda")
 print(json.dumps(post(url + "coleta")["etapas"]))
 def codigo_de(url, dados=None):
     try:
@@ -125,14 +125,15 @@ def codigo_de(url, dados=None):
 
 
 CONTA = {"nome": "Harry", "usuario": "harry", "senha": "teste-do-windows"}
-assert "Crie a conta do administrador" in html and "id='pasta'" not in html
-assert codigo_de(url + "pasta", b"{}") == codigo_de(url + "ativos.xlsx") == codigo_de(url + "painel.html") == 401
+assert codigo_de(url + "pasta", b"{}") == codigo_de(url + "verificar-drivers", b"{}") == codigo_de(url + "ativos.xlsx") == codigo_de(url + "painel.html") == 401
 assert len(post(url + "criar", dict(CONTA, repetir=CONTA["senha"]))["codigo"]) == 23
-assert "id='pasta'" in pagina(url)
+html = pagina(url)
+assert "id='pasta'" in html and "id='v-ativos'" in html and "id='v-ajustes'" in html and socket.gethostname() in html
 post(url + "conta-sair")
+assert "Entre na sua conta" in pagina(url)
 assert codigo_de(url + "ativos.xlsx") == 401 and codigo_de(url + "entrar", b'{"usuario": "harry", "senha": "errada-123"}') == 500
 post(url + "entrar", dict(CONTA, lembrar=True))
-ok("login: criou a conta, saiu, recusou a senha errada e entrou")
+ok("login antes de tudo: criou a conta, saiu, recusou a senha errada e entrou")
 equipe = TEMP / "pasta equipe"
 equipe.mkdir()
 post(url + "pasta", {"caminho": str(equipe)})

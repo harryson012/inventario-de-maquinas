@@ -1,7 +1,6 @@
 import pytest
 
 from inventario import config, instalar, instalar_drivers, loja
-from inventario.servidor import Servidor
 from tests.test_botoes import logado, post
 from tests.test_instalar_drivers import UID, inventario, lista_com_oferta
 
@@ -13,7 +12,7 @@ def na_loja(monkeypatch):
 
 def test_versao_comum_continua_completa():
     assert not loja.na_loja()
-    pagina = Servidor(inventario(lista_com_oferta(), fabricante="Dell")).pagina()
+    pagina = logado(inventario(lista_com_oferta(), fabricante="Dell")).pagina()
     assert f"data-uid='{UID}'" in pagina and "class='btn mini ferramenta'" in pagina and 'id="b-atualizar" title' in pagina
 
 

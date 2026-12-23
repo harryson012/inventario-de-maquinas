@@ -5,7 +5,7 @@ from datetime import date
 
 from . import estoque, licencas
 from .relatorio import _data_br, _e, _quantos, _tabela, _topo
-from .telas import PECAS_POR_MODELO, _opcoes, entrar
+from .telas import PECAS_POR_MODELO, _opcoes
 from .visual import icone
 
 SEM_PASTA = "Confira a rede ou troque a pasta em Ajustes."
@@ -40,8 +40,6 @@ def _pequeno(texto):
 
 def pagina_estoque(programa):
     titulo, texto = "Estoque", "Memórias, discos, mouses e cabos. A peça sai daqui sozinha quando é usada em um chamado."
-    if not programa["conta"]:
-        return entrar(programa, titulo, texto)
     try:
         pecas, movimentos = estoque.pecas(), estoque.movimentos()
         todas = {p["id"]: p["nome"] for p in estoque.pecas(arquivadas=True)}
@@ -120,8 +118,6 @@ def _muro(l):
 
 def pagina_licencas(programa):
     titulo, texto = "Licenças", "O que foi comprado, quanto está em uso e quando vence. O uso vem dos programas instalados nos computadores."
-    if not programa["conta"]:
-        return entrar(programa, titulo, texto)
     try:
         lista = licencas.ler_todas(programa["ativos"])
     except (OSError, RuntimeError) as erro:
@@ -157,8 +153,6 @@ def _janela_licenca():
 
 def avisos(programa):
     """(peças acabando, licenças que pedem atenção) para o número no menu."""
-    if not programa["conta"]:
-        return 0, 0
     try:
         return sum(map(estoque.acabando, estoque.pecas())), sum(bool(l["avisos"]) for l in licencas.ler_todas(programa["ativos"]))
     except (OSError, RuntimeError):

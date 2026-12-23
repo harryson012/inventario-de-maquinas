@@ -5,8 +5,7 @@ import pytest
 from inventario import fabricantes, instalar_drivers
 from inventario.drivers import classificar
 from inventario.relatorio import gerar_html
-from inventario.servidor import Servidor
-from tests.test_botoes import post
+from tests.test_botoes import logado, post
 from tests.test_drivers import HOJE, instalado, oferta
 from tests.test_relatorio import INVENTARIO_FALSO
 
@@ -51,7 +50,7 @@ def test_so_instala_o_que_foi_oferecido(monkeypatch):
         pedidos.append(codigos)
         return {"fase": "fim", "instalados": ["Intel - Display"], "falhas": [], "reiniciar": True, "erro": "", "ponto": True}
     monkeypatch.setattr(instalar_drivers, "pedir", pedir)
-    s = Servidor(inventario(lista_com_oferta()))
+    s = logado(inventario(lista_com_oferta()))
     monkeypatch.setattr(s, "coletar", lambda: None)
     url = s.iniciar()
     with pytest.raises(Exception):

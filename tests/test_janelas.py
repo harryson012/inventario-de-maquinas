@@ -26,3 +26,19 @@ def test_titulos_batem_com_as_paginas():
     paginas = (telas.abertura(config.carregar()), telas.instalacao(config.carregar(), False, ""))
     assert all(any(f"<title>{t}</title>" in p for t in janelas.titulos()) for p in paginas)
     assert "<title>Inventário de PC-SUPORTE-01</title>" in gerar_html(INVENTARIO_FALSO)
+
+
+def test_toda_tela_tem_um_titulo_que_o_programa_reconhece(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    import re
+    import socket
+
+    from inventario import janelas
+    from inventario.servidor import Servidor
+    from tests.test_botoes import logado
+    from tests.test_relatorio import INVENTARIO_FALSO
+    inv = dict(INVENTARIO_FALSO, sistema=dict(INVENTARIO_FALSO["sistema"], maquina=socket.gethostname()))
+    porta = Servidor(inv)
+    paginas = [porta.pagina(), porta.pagina(ajuda=True), Servidor().pagina(ajuda=True), Servidor(perguntar_instalar=True).pagina(), logado(inv).pagina()]
+    for p in paginas:
+        assert re.search("<title>(.*?)</title>", p)[1] in janelas.titulos()

@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import ativos, atualizar, chamados, coleta, config, contas, drivers, enviar, espaco, etiqueta, fabricantes, estoque, historico, instalar, instalar_drivers, janelas, licencas, loja, pedidos, programas, telas, termo
+from . import ativos, atualizar, chamados, coleta, config, contas, drivers, enviar, espaco, etiqueta, fabricantes, estoque, historico, instalar, instalar_drivers, janelas, licencas, loja, pedidos, programas, telas, telas_entrar, termo
 from .bandeja import Bandeja
 from .painel import dos_ativos, gerar_painel
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
@@ -34,10 +34,10 @@ ENTRE_PEDIDOS = 30  # segundos entre uma olhada nas respostas da equipe e outra
 ESPERA_FECHAR = 8   # segundos sem janela até o programa fechar (recarregar a página leva menos que isso)
 
 # Só com login. O resto (Painel, Drivers, Discos, Pedir ajuda) é de quem usa o computador.
-COM_LOGIN = {"inicio", "pasta", "distribuir", "ativo", "baixa", "entregar", "devolver", "importar", "chamados", "programas-equipe", "programa-quem", "programa-permitir", "peca", "peca-arquivar", "movimento", "servico", "manutencao", "licenca", "licenca-excluir",
-             "conta-senha", "conta-nova", "conta-mudar", "conta-trocar"}
+# O que funciona sem conta: a própria porta, pedir ajuda, e o que o programa precisa para instalar, atualizar e saber se está aberto.
+SEM_LOGIN = {"entrar", "criar", "recuperar", "pedir", "pedidos", "avaliar", "coleta", "config", "instalar", "so-abrir", "sair", "versao", "atualizar", "progresso"}
 SO_ADMIN = {"conta-nova", "conta-mudar", "conta-trocar"}
-PAGINAS_COM_LOGIN = {"painel.html", "ativos.xlsx", "termo.pdf", "etiquetas.pdf"}
+PAGINAS_COM_LOGIN = {"painel.html", "ativos.xlsx", "termo.pdf", "etiquetas.pdf", "print.png"}
 
 
 class SemLogin(Exception):
@@ -106,6 +106,8 @@ class Servidor:
                 self._avisar_que_continua()
             if self.janelas or ocupado or time.monotonic() - self.sem_janela_desde <= ESPERA_FECHAR:
                 continue
+            if self.sessao and self.sessao != contas.lembrada():
+                self.sessao = ""  # fechou a janela sem pedir para continuar conectado: na próxima vez, entra de novo
             if not self.bandeja.visivel:
                 break
             if time.monotonic() > proximos_ativos:
@@ -193,14 +195,13 @@ class Servidor:
         except (OSError, RuntimeError):
             pass  # pasta da equipe fora do ar
 
-    def pagina(self):
+    def pagina(self, ajuda=False):
+        """Sem conta, só a porta e o pedido de ajuda. A leitura da máquina começa mesmo assim, para não esperar depois."""
         preferencias = config.carregar()
         if self.perguntar_instalar:
             return telas.instalacao(preferencias, instalar.exe_instalado().exists(), preferencias["pasta_equipe"])
         if self.ler_ao_abrir:
             self._ler_se_precisar()
-        if self.inv is None:
-            return telas.abertura(preferencias)
         programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(), "pedidos": pedidos.meus()[0],
                     "instalado": instalar.esta_instalado(), "no_exe": instalar.no_exe(),
                     "loja": loja.na_loja(), "conta": None, "contas": [], "tem_conta": True, "erro_contas": ""}
@@ -209,14 +210,18 @@ class Servidor:
             programa["tem_conta"] = bool(programa["contas"])
         except (OSError, RuntimeError) as erro:
             programa["erro_contas"] = str(erro)
+        if not programa["conta"] and not ajuda:
+            return telas_entrar.pagina_entrar(programa)
+        if self.inv is None:
+            return telas_entrar.pagina_ajuda(programa, None) if ajuda else telas.abertura(preferencias)
         try:
             programa["ativos"] = ativos.ler_todos()
         except (OSError, RuntimeError) as erro:
             programa["erro_ativos"] = str(erro)
         codigo = ativos.codigo_deste(self.inv)
         programa["este"] = next((a for a in programa["ativos"] if a["id"] == codigo), None)
-        if not programa["conta"]:
-            programa["ativos"] = []
+        if ajuda:
+            return telas_entrar.pagina_ajuda(dict(programa, ativos=[]), self.inv)
         pagina = gerar_html(self.inv, programa)
         self.inv.pop("atualizado_de", None)  # as novidades aparecem uma vez só
         return pagina
@@ -254,7 +259,7 @@ class Servidor:
         if dados.get("senha") != dados.get("repetir"):
             raise ValueError("as duas senhas estão diferentes")
         conta, codigo = contas.criar(dados.get("nome"), dados.get("usuario"), dados.get("senha"), contas.ADMIN, primeira=True)
-        self.sessao = contas.entrar(conta["id"], True)
+        self.sessao = contas.entrar(conta["id"])
         return {"codigo": codigo}
 
     def recuperar_conta(self, dados):
@@ -620,6 +625,8 @@ class Servidor:
             acoes.update(dict.fromkeys(("atualizar", "distribuir", "drivers-instalar", "ferramenta", "inicio", "instalar"), recusar))
             acoes["versao"] = lambda _dados: {"versao": "", "nova": False}
 
+        self.acoes = acoes
+
         class Tratador(BaseHTTPRequestHandler):
             def _rota(self):
                 """Parte depois do código secreto, ou None se o pedido não veio da nossa página."""
@@ -649,7 +656,7 @@ class Servidor:
                     except (OSError, RuntimeError, SemLogin) as erro:
                         return self._responder(f"Não deu para abrir: {erro}.".encode(), "text/plain; charset=utf-8", 401)
                 if rota == "":
-                    self._responder(servidor.pagina().encode("utf-8"), "text/html; charset=utf-8")
+                    self._responder(servidor.pagina(ajuda=self.path.endswith("?ajuda")).encode("utf-8"), "text/html; charset=utf-8")
                 elif rota == "vivo":
                     self._acompanhar_janela()
                 elif rota == "painel.html":
@@ -714,7 +721,7 @@ class Servidor:
                 if not acao:
                     return self._responder(b"{}", codigo=404)
                 try:
-                    if rota in COM_LOGIN:
+                    if rota not in SEM_LOGIN:
                         servidor.exigir_conta(rota in SO_ADMIN)
                     resposta, codigo = acao(json.loads(enviado or b"{}")), 200
                 except SemLogin as erro:
