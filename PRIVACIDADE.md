@@ -2,7 +2,7 @@
 
 Última atualização: 22 de dezembro de 2026.
 
-O Inventário de Máquinas não envia dados para o autor nem para servidores do projeto. Não há anúncio nem coleta de estatísticas. O login do programa é verificado na própria rede da empresa, sem nenhum servidor do projeto.
+O Inventário de Máquinas não envia dados para o autor nem para servidores do projeto. Não há anúncio nem coleta de estatísticas. O login usa contas criadas pela própria equipe, que ficam só na pasta dela.
 
 ## O que o programa lê
 
