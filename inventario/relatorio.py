@@ -593,13 +593,16 @@ def gerar_html(inv, programa=None):
     pendentes = total["problema"] + total["desatualizado"]
     vistas = [("painel", "Painel", _painel(inv, programa)), ("drivers", "Drivers", _drivers(inv, programa)),
               ("discos", "Discos", _discos(inv, programa)), ("programas", "Programas", _programas(inv, programa))]
+    numeros = {"drivers": pendentes}
     if programa:
         from .telas import ajuda, ajustes, ativos
-        vistas += [("ativos", "Ativos", ativos(programa, inv)), ("ajustes", "Ajustes", ajustes(programa)), ("ajuda", "Pedir ajuda", ajuda(programa, inv))]
+        from .telas_estoque import avisos, pagina_estoque, pagina_licencas
+        numeros.update(zip(("estoque", "licencas"), avisos(programa)))
+        vistas += [("ativos", "Ativos", ativos(programa, inv)), ("estoque", "Estoque", pagina_estoque(programa)), ("licencas", "Licenças", pagina_licencas(programa)), ("ajustes", "Ajustes", ajustes(programa)), ("ajuda", "Pedir ajuda", ajuda(programa, inv))]
     def aba(v, nome):
         return (f"<button class='aba' role='tab' data-vista='{v}' aria-controls='v-{v}' aria-label='{nome}' title='{nome}'>{icone(v)}<span>{nome}</span>"
-                + (f"<b>{pendentes}</b>" if v == "drivers" and pendentes else "") + "</button>")
-    grupos = [(maquina, ("painel", "drivers", "discos", "programas", "ajuda")), ("Equipe de TI", ("ativos", "ajustes"))] if programa else [(maquina, ("painel", "drivers", "discos", "programas"))]
+                + (f"<b>{numeros[v]}</b>" if numeros.get(v) else "") + "</button>")
+    grupos = [(maquina, ("painel", "drivers", "discos", "programas", "ajuda")), ("Equipe de TI", ("ativos", "estoque", "licencas", "ajustes"))] if programa else [(maquina, ("painel", "drivers", "discos", "programas"))]
     nomes = {v: nome for v, nome, _ in vistas}
     abas = "<i class='encaixe' aria-hidden='true'></i>" + "".join(
         f"<div class='grupo' role='presentation'><span>{_e(titulo)}</span></div>" + "".join(aba(v, nomes[v]) for v in quais) for titulo, quais in grupos)

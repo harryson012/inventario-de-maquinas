@@ -12,6 +12,8 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 ![Aba de ativos](docs/ativos.png)
 
+![Estoque](docs/estoque.png)
+
 ![Pedir ajuda](docs/ajuda.png)
 
 ![Painel das máquinas](docs/painel.png)
@@ -59,7 +61,7 @@ Depois de resolvido, a pessoa dá uma nota de 1 a 5 ou diz que não resolveu. Ne
 
 ## Login
 
-As abas **Ativos** e **Ajustes** e a lista de programas da equipe pedem login. Painel, Drivers, Discos e Pedir ajuda são de quem usa o computador e continuam sem senha.
+As abas **Ativos**, **Estoque**, **Licenças** e **Ajustes** e a lista de programas da equipe pedem login. Painel, Drivers, Discos e Pedir ajuda são de quem usa o computador e continuam sem senha.
 
 A primeira conta criada é a do **administrador**, que cadastra as outras em **Ajustes > Contas da equipe**. O **técnico** usa Ativos e Ajustes, mas não mexe nas contas. As contas ficam na pasta da equipe e valem em todos os computadores que usam a mesma pasta: crie a sua antes de distribuir o programa. Cada conta tem um código de recuperação, mostrado uma vez.
 
@@ -68,6 +70,14 @@ O login fecha as telas do programa, não a pasta. Quem consegue gravar na pasta 
 ## Programas da equipe
 
 Em **Programas > Programas da equipe** aparecem todos os programas dos computadores, em quantos estão, as versões e quem tem cada um. Marque com **Não permitir** o que não deveria estar instalado: a tela e o Painel das máquinas passam a avisar. O programa só avisa, não desinstala.
+
+## Estoque, manutenção e licenças
+
+- **Estoque:** cadastre as peças com a quantidade da prateleira, o mínimo para avisar e o custo. Registre o que chegou, o que saiu e em qual máquina, ou acerte a contagem. A peça usada em um chamado sai sozinha (Sistema de Chamados 2.1.0 ou mais novo, com a mesma pasta da equipe).
+- **Manutenção:** em **Ativos**, o botão **Manutenção** guarda o que foi feito em cada máquina e quanto custou.
+- **Licenças:** quantas foram compradas, quantas estão em uso e quando vencem. O uso é contado pelos programas instalados nos computadores, ou à mão. Não escreva a chave do produto: quem acessa a pasta da equipe consegue ler.
+
+O relatório em Excel leva as três listas.
 
 ## O que ocupa espaço
 
@@ -88,7 +98,7 @@ A aba **Ativos** conta computadores, tablets e celulares por modelo e gera um re
 - **Celulares e tablets:** o programa não roda neles. Cadastre à mão, importe uma planilha (.xlsx ou .csv com a coluna Modelo) ou ligue o aparelho por USB para ele aparecer na lista.
 - **Garantia:** informe a data da compra e o prazo em meses. O que vence nos próximos 60 dias aparece em vermelho, e a máquina avisa na própria tela.
 - **Entrega e devolução:** o botão **Entregas** registra quem recebeu o aparelho, quando e com quais acessórios, guarda o histórico e gera o termo em PDF para assinar. Confira o texto do termo com a sua empresa antes de usar.
-- **Quando trocar:** soma idade, memória, disco, bateria e quantidade de chamados em 12 meses, e mostra os motivos. A idade vem da data da compra, então vale preencher. É uma sugestão: os pontos estão em `inventario/troca.py`.
+- **Quando trocar:** soma idade, memória, disco, bateria, chamados e gasto com conserto em 12 meses, e mostra os motivos. O gasto só pesa se o **Valor pago** estiver preenchido em Editar: conta 1 ponto a partir de 30% e 2 a partir de 50%. A idade vem da data da compra, então vale preencher. É uma sugestão: os pontos estão em `inventario/troca.py`.
 - **Etiquetas com QR Code:** PDF em folha A4, 24 por folha, ou uma só pelo botão **Etiqueta** em Editar. O código tem nome, modelo, série e patrimônio em texto, sem o nome da pessoa.
 - O número de série ou IMEI evita contar o mesmo aparelho duas vezes, mesmo que o computador mude de nome.
 
@@ -186,6 +196,9 @@ inventario/
   programas.py   programas de todos os computadores
   bateria.py     capacidade da bateria
   troca.py       quando trocar cada computador
+  estoque.py     peças, movimentos e gasto por máquina
+  licencas.py    licenças: compradas, em uso e vencimento
+  telas_estoque.py  telas de Estoque e Licenças
   etiqueta.py    etiquetas com QR Code
   espaco.py      o que ocupa o disco e a limpeza dos temporários
   telas.py       abertura, instalação, Ativos, Pedir ajuda e Ajustes

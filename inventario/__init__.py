@@ -1,11 +1,11 @@
 """Inventário de máquinas: coleta dados de um computador e gera relatórios."""
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 # Aparece na tela depois de atualizar.
 NOVIDADES = [
-    "Visual novo em todas as telas. O Painel mostra o computador montado, uma peça para cada componente, e a que tem problema muda de cor.",
-    "Discos mostra cada disco em 100 peças, com a curva e a previsão de quando enche.",
-    "Pedir ajuda mostra em que passo está o seu pedido. Ativos mostra uma peça por aparelho e quem trocar primeiro.",
-    "Ctrl+K procura em drivers, programas e ativos de uma vez.",
+    "Estoque: quantas peças há de cada tipo, com aviso quando chega ao mínimo. A peça usada em um chamado sai sozinha.",
+    "Licenças: quantas foram compradas, quantas estão em uso e quando vencem.",
+    "Em Ativos, Manutenção guarda o que foi feito e quanto custou em cada máquina, e isso entra no Quando trocar.",
+    "Pedir ajuda mostra quando o seu pedido está esperando uma peça ou uma resposta.",
 ]

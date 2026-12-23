@@ -90,7 +90,7 @@ def _ler_resposta(bruto):
     if not isinstance(bruto, dict) or bruto.get("situacao") not in (ABERTO, ATENDENDO, RESOLVIDO):
         return {}
     return {"situacao": bruto["situacao"], "chamado": bruto["chamado"] if isinstance(bruto.get("chamado"), int) else 0,
-            **{k: str(bruto.get(k) or "")[:n] for k, n in (("tecnico", 80), ("solucao", 1000), ("atualizado", 30))}}
+            **{k: str(bruto.get(k) or "")[:n] for k, n in (("tecnico", 80), ("solucao", 1000), ("atualizado", 30), ("aguardando", 250))}}
 
 
 def meus():

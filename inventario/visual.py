@@ -22,7 +22,7 @@ SCRIPT = """
     var recarga = primeira && (performance.getEntriesByType('navigation')[0] || {}).type === 'reload';
     document.querySelectorAll('.vista').forEach(function (v) {
       v.hidden = v.id !== 'v-' + nome; v.classList.remove('entra'); if (v.hidden || recarga) return;
-      [].forEach.call(v.children, function (f, n) { f.style.setProperty('--n', n); }); v.querySelectorAll('tbody tr:nth-child(-n+12), .peca').forEach(function (f, n) { f.style.setProperty('--n', n % 12); }); v.querySelectorAll('.monte, .torre').forEach(function (m) { [].forEach.call(m.children, function (f, n) { f.style.setProperty('--n', n); }); });
+      [].forEach.call(v.children, function (f, n) { f.style.setProperty('--n', n); }); v.querySelectorAll('tbody tr:nth-child(-n+12), .peca').forEach(function (f, n) { f.style.setProperty('--n', n % 12); }); v.querySelectorAll('.monte, .torre, .muro').forEach(function (m) { [].forEach.call(m.children, function (f, n) { f.style.setProperty('--n', n); }); });
       void v.offsetWidth; v.classList.add('entra'); setTimeout(function () { v.classList.remove('entra'); }, 1700);
     });
     document.dispatchEvent(new CustomEvent('vista', { detail: nome }));
@@ -47,7 +47,7 @@ SCRIPT = """
     function mostrar() {
       var termo = simples(procura.value.trim()); achados.innerHTML = ''; achados.hidden = termo.length < 2; if (achados.hidden) return;
       var itens = []; abas.forEach(function (a) { var n = a.getAttribute('aria-label'); if (simples(n).indexOf(termo) >= 0) itens.push([n, 'Abrir', a.dataset.vista, '']); });
-      [['v-drivers', 'Drivers', 1], ['p-daqui', 'Programas', 0], ['v-programas', 'Programas', 0], ['v-ativos', 'Ativos', 0]].forEach(function (g) {
+      [['v-drivers', 'Drivers', 1], ['p-daqui', 'Programas', 0], ['v-programas', 'Programas', 0], ['v-ativos', 'Ativos', 0], ['v-estoque', 'Estoque', 2]].forEach(function (g) {
         if (g[0] === 'v-programas' && document.getElementById('p-daqui')) return; var area = document.getElementById(g[0]); if (!area) return;
         area.querySelectorAll('.filtravel tbody tr').forEach(function (l) { if (itens.length < 40 && simples(l.textContent).indexOf(termo) >= 0) { var c = l.cells[g[2]], t = (c.firstChild && c.firstChild.textContent.trim()) || c.textContent; itens.push([t === '-' ? l.cells[2].textContent : t, g[1], area.closest('.vista').id.slice(2), t === '-' ? '' : t]); } });
       });
@@ -302,8 +302,34 @@ SCRIPT_APP = """
   }
   function alertar(e) { el('quem-titulo').textContent = 'Não deu certo'; el('quem-lista').innerHTML = ''; el('quem-lista').appendChild(novo('li', e.message)); el('d-quem').showModal(); }
 
+  // Estoque, licenças e manutenção: a janela abre com os dados da linha
+  document.querySelectorAll('[data-janela]').forEach(function (b) { b.addEventListener('click', function () {
+    var d = el(b.dataset.janela), f = d.querySelector('form'), v = JSON.parse(b.dataset.dados || '{}'); f.reset(); f.querySelector('.recado').textContent = '';
+    [].forEach.call(f.elements, function (c) { if (!c.name || c.type === 'radio') return; if (v[c.name] !== undefined) c.value = v[c.name]; else if (c.type === 'hidden') c.value = ''; });
+    d.querySelectorAll('[data-texto]').forEach(function (t) { t.textContent = v[t.dataset.texto] || ''; }); d.querySelectorAll('[data-titulo]').forEach(function (t) { t.textContent = t.dataset.titulo.split('|')[v.id ? 1 : 0]; });
+    d.querySelectorAll('[data-so]').forEach(function (t) { t.hidden = (t.dataset.so === 'antigo') !== !!v.id; }); d.querySelectorAll('[data-excluir]').forEach(function (t) { t.textContent = t.dataset.nome || (t.dataset.nome = t.textContent); delete t.dataset.certeza; });
+    if (f.tipo) mudarTipo(); d.showModal();
+  }); });
+  function mudarTipo() { var f = el('d-movimento').querySelector('form'), t = f.querySelector('[name=tipo]:checked').value; el('m-quantas').textContent = { entrada: 'Quantas chegaram', saida: 'Quantas saíram', acerto: 'Quantas há na prateleira' }[t]; f.querySelectorAll('[data-mov]').forEach(function (l) { l.hidden = l.dataset.mov !== t; }); }
+  document.querySelectorAll('#d-movimento [name=tipo]').forEach(function (r) { r.addEventListener('change', mudarTipo); });
+  document.querySelectorAll('[data-excluir]').forEach(function (b) { b.addEventListener('click', function () {
+    var f = b.closest('form'); if (!b.dataset.certeza) { b.dataset.certeza = '1'; b.textContent = 'Clique de novo para confirmar'; return; }
+    chamar(b.dataset.excluir, { id: f.elements.id.value }).then(function () { location.reload(); }, function (e) { f.querySelector('.recado').textContent = 'Não deu certo: ' + e.message + '.'; });
+  }); });
+  document.querySelectorAll('[data-usa]').forEach(function (b) { b.addEventListener('click', function () {
+    el('quem-titulo').textContent = b.dataset.nome; el('quem-lista').innerHTML = '';
+    JSON.parse(b.dataset.usa).forEach(function (o) { var li = novo('li', o.maquina + (o.responsavel ? ', ' + o.responsavel : '')); li.appendChild(novo('small', o.versao)); el('quem-lista').appendChild(li); }); el('d-quem').showModal();
+  }); });
+  document.querySelectorAll('[data-manutencao]').forEach(function (b) { b.addEventListener('click', function () {
+    var d = el('d-manutencao'), f = d.querySelector('form'), lista = el('mn-lista'); f.reset(); f.elements.id.value = b.dataset.manutencao; f.querySelector('.recado').textContent = ''; d.querySelector('h2').textContent = b.dataset.nome; el('mn-total').textContent = 'Lendo...'; lista.innerHTML = ''; d.showModal();
+    chamar('manutencao', { id: b.dataset.manutencao }).then(function (r) {
+      el('mn-total').textContent = r.lista.length ? 'Peças e serviços até hoje: ' + r.total + '.' : 'Nada registrado ainda nesta máquina.';
+      r.lista.forEach(function (m) { var li = novo('li', ''), t = novo('span', m.texto); t.appendChild(novo('small', m.data.split('-').reverse().join('/') + (m.quem ? ', ' + m.quem : '') + (m.chamado ? ', chamado ' + m.chamado : ''))); li.appendChild(t); li.appendChild(novo('b', m.custo)); lista.appendChild(li); });
+    }, function (e) { el('mn-total').textContent = 'Não deu para ler: ' + e.message + '.'; });
+  }); });
+
   // Login e contas
-  function dadosDe(f) { var d = {}; [].forEach.call(f.elements, function (c) { if (c.name) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; }); return d; }
+  function dadosDe(f) { var d = {}; [].forEach.call(f.elements, function (c) { if (c.name && (c.type !== 'radio' || c.checked)) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; }); return d; }
   function mostrarCodigo(r) { el('codigo').textContent = r.codigo; el('codigo-titulo').textContent = r.de ? 'Entregue este código a ' + r.de : 'Guarde este código'; el('d-codigo').showModal(); }
   el('codigo-ok').addEventListener('click', function () { location.reload(); });
   el('d-codigo').addEventListener('cancel', function (ev) { ev.preventDefault(); });
@@ -356,10 +382,10 @@ SCRIPT_APP = """
 
   // Ativos
   if (!el('d-ativo')) return;
-  var campos = ['tipo', 'fabricante', 'modelo', 'serie', 'nome', 'responsavel', 'setor', 'patrimonio', 'quantidade', 'compra', 'garantia_meses'], atual = {};
+  var campos = ['tipo', 'fabricante', 'modelo', 'serie', 'nome', 'responsavel', 'setor', 'patrimonio', 'quantidade', 'compra', 'garantia_meses', 'valor'], atual = {};
   function abrirAtivo(a) {
     atual = a; var auto = a.origem === 'automatico';
-    campos.forEach(function (c) { var i = el('a-' + c); i.value = a[c] || (c === 'quantidade' ? 1 : c === 'tipo' ? 'Celular' : ''); i.disabled = auto && ['fabricante', 'modelo', 'serie', 'nome', 'quantidade'].indexOf(c) >= 0; });
+    campos.forEach(function (c) { var i = el('a-' + c); i.value = (c === 'valor' && a[c] ? a[c].toFixed(2).replace('.', ',') : a[c]) || (c === 'quantidade' ? 1 : c === 'tipo' ? 'Celular' : ''); i.disabled = auto && ['fabricante', 'modelo', 'serie', 'nome', 'quantidade'].indexOf(c) >= 0; });
     el('ativo-titulo').textContent = a.id ? 'Editar ativo' : 'Adicionar ativo';
     el('ativo-nota').textContent = auto ? 'Modelo, série e nome vêm do próprio computador.' : 'Com número de série ou IMEI, o aparelho nunca é contado duas vezes.';
     el('baixa').hidden = el('etiqueta').hidden = !a.id; el('baixa').textContent = a.baixado ? 'Voltar para a contagem' : 'Dar baixa'; el('r-ativo').textContent = '';
@@ -522,6 +548,8 @@ _ICONES = {
     "certo": "<path d='M4 13l5 5L20 6'/>",
     "enviar": "<path d='M4 5h16v12H9l-5 4z'/><path d='M12 8v3M12 14h.01'/>",
     "ativos": "<rect x='2' y='4' width='14' height='11' rx='2'/><path d='M6 19h6M9 15v4'/><rect x='17' y='9' width='6' height='11' rx='1.5' fill='currentColor'/>",
+    "estoque": "<path d='M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9'/>",
+    "licencas": "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M7 10h6M7 14h4'/><circle cx='16.5' cy='13' r='2.2'/>",
     "ajustes": "<circle cx='12' cy='12' r='3.2'/><path d='M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.9 2.9M16.2 16.2l2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9'/>",
     "ajuda": "<circle cx='12' cy='12' r='9'/><path d='M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8h.01'/>",
     "saude": "<path d='M12 20s-8-4.8-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.2 12 20 12 20z'/>",

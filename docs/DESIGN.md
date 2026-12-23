@@ -16,6 +16,8 @@ O Inventário olha **para dentro de um aparelho**. A marca é uma peça de monta
 | Painel | um componente do computador |
 | Discos | 1% do espaço, em paredes de 100 |
 | Ativos | um aparelho, e a forma diz o tipo. Na torre, um ponto para trocar |
+| Estoque | uma peça da prateleira. As vazias são as que faltam para o mínimo |
+| Licenças | uma licença: cheia em uso, vazia livre, vermelha a que falta comprar |
 | Pedir ajuda | um passo do pedido: enviado, recebido, em atendimento, resolvido |
 | Painel das máquinas | um computador da equipe, vermelho se tem alerta |
 

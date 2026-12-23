@@ -104,7 +104,7 @@ def test_importar_excel_com_imei_numerico():
 def test_planilha_traz_a_contagem_e_nao_executa_formula():
     ativos.salvar_ativo({"tipo": "Celular", "fabricante": "X", "modelo": "=1+1", "quantidade": 3})
     livro = load_workbook(io.BytesIO(ativos.planilha(ativos.ler_todos())))
-    assert livro.sheetnames == ["Por modelo", "Por tipo", "Ativos", "Entregas", "Quando trocar", "Programas"]
+    assert livro.sheetnames == ["Por modelo", "Por tipo", "Ativos", "Entregas", "Quando trocar", "Programas", "Estoque", "Movimentos", "Licenças"]
     folha = livro["Por modelo"]
     assert [c.value for c in folha[2]] == ["Celular", "X", "=1+1", 3] and folha["C2"].data_type == "s"
     assert folha["D3"].value == "=SUM(D2:D2)"

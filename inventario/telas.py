@@ -3,7 +3,7 @@
 import json
 from datetime import datetime
 
-from . import __version__, contas, pedidos, programas, troca
+from . import __version__, contas, estoque, pedidos, programas, troca
 from .ativos import AVISO_GARANTIA, DIAS_SEM_CONTATO, contagem, dias_sem_contato, fim_da_garantia
 from .chamados import PADRAO
 from .config import CORES, MODOS
@@ -141,7 +141,7 @@ def lista_pedidos(lista):
         if r.get("situacao") == pedidos.ABERTO:
             situacao = "A equipe recebeu"
         elif r.get("situacao") == pedidos.ATENDENDO:
-            situacao = f"{r['tecnico'] or 'A equipe'} está atendendo"
+            situacao = f"{r['tecnico'] or 'A equipe'} está atendendo" + (f". Aguardando: {r['aguardando']}" if r.get("aguardando") else "")
         elif r.get("situacao") == pedidos.RESOLVIDO:
             situacao, solucao = "Resolvido", f"<p>{_e(r['solucao'])}</p>"
             quando = _quando(r["atualizado"]) + (f", por {r['tecnico']}" if r["tecnico"] else "")
@@ -204,7 +204,7 @@ def _garantia(a):
     return f"<small class='critica'>Garantia vence em {_quantos(fim[1], 'dia', 'dias')}</small>" if fim[1] <= AVISO_GARANTIA else f"<small>Garantia até {fim[0]:%d/%m/%Y}</small>"
 
 
-def _linha_ativo(a):
+def _linha_ativo(a, gastos):
     dados = _e(json.dumps(a, ensure_ascii=False))
     situacao = "Baixado" if a["baixado"] else a["tipo"]
     dias = dias_sem_contato(a)
@@ -215,8 +215,8 @@ def _linha_ativo(a):
     quantidade = f" <small>{a['quantidade']} unidades</small>" if a["quantidade"] > 1 else ""
     return (f"<tr data-situacao='{_e(situacao)}'><td><b>{_e(a['nome'] or '-')}</b></td><td><span class='etiqueta'>{_e(situacao)}</span></td>"
             f"<td>{_e(a['fabricante'])} {_e(a['modelo'])}{quantidade}</td><td>{_e(a['serie'] or '-')}</td><td>{dono}</td>"
-            f"<td>{_e(a['patrimonio'])}{_garantia(a)}</td><td class='fixo'>{quando}</td>"
-            f"<td class='fixo'><button class='btn claro mini' data-entrega='{dados}'>Entregas</button> <button class='btn claro mini' data-ativo='{dados}'>Editar</button></td></tr>")
+            f"<td>{_e(a['patrimonio'])}{_garantia(a)}{_pequeno('Peças e serviços: ' + estoque.reais(gastos[a['id']]) if gastos.get(a['id']) else '')}</td><td class='fixo'>{quando}</td>"
+            f"<td class='fixo'><button class='btn claro mini' data-entrega='{dados}'>Entregas</button> " + (f"<button class='btn claro mini' data-manutencao='{a['id']}' data-nome='{_e(a['nome'] or a['modelo'])}'>Manutenção</button> " if a["quantidade"] == 1 else "") + f"<button class='btn claro mini' data-ativo='{dados}'>Editar</button></td></tr>")
 
 
 def _pequeno(texto):
@@ -235,7 +235,7 @@ def _quando_trocar(lista):
         for a, t in avaliados if t["situacao"] != troca.MANTER)
     nota = f"<p>{_quantos(sem_data, 'computador está', 'computadores estão')} sem a data da compra, e a idade é o que mais pesa. Informe em Editar.</p>" if sem_data else ""
     corpo = f"<ul class='torres'>{linhas}</ul>" if linhas else "<p>Nenhum computador precisa ser trocado por enquanto.</p>"
-    return f"<section class='trocar'><div class='cabeca'><h2>Quando trocar</h2><p>Cada peça é um ponto de idade, memória, disco, bateria ou chamados. Quanto mais alta a torre, mais urgente.</p></div>{corpo}{nota}</section>"
+    return f"<section class='trocar'><div class='cabeca'><h2>Quando trocar</h2><p>Cada peça é um ponto de idade, memória, disco, bateria, chamados ou gasto com conserto. Quanto mais alta a torre, mais urgente.</p></div>{corpo}{nota}</section>"
 
 
 def ativos(programa, inv):
@@ -245,7 +245,7 @@ def ativos(programa, inv):
         return _topo("Ativos", "Computadores, tablets e celulares, contados por modelo.") + (
             f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(programa['erro_ativos'])}. "
             "Confira a rede ou troque a pasta em Ajustes.</span></div>") + _janela_ativo() + _janela_entrega()
-    lista, total = programa["ativos"], contagem(programa["ativos"])
+    lista, total, gastos = programa["ativos"], contagem(programa["ativos"]), estoque.custos()
     partes = [_topo("Ativos", f"{total['total']} {'ativo' if total['total'] == 1 else 'ativos'} em uso, "
                               f"de {len(total['modelos'])} {'modelo' if len(total['modelos']) == 1 else 'modelos'}.")]
     if not programa["config"]["pasta_equipe"]:
@@ -272,8 +272,9 @@ def ativos(programa, inv):
         for t, n in [*total["tipos"].items(), *([("Baixado", baixados)] if baixados else [])])
     partes.append("<h2>Todos os ativos</h2>" + _tabela(
         "ativo", ["Nome", "Tipo", "Modelo", "Nº de série", "Responsável", "Patrimônio e garantia", "Atualizado", ""],
-        "".join(_linha_ativo(a) for a in lista), chips))
-    return "".join(partes) + _janela_ativo() + _janela_entrega()
+        "".join(_linha_ativo(a, gastos) for a in lista), chips))
+    from .telas_estoque import janela_manutencao
+    return "".join(partes) + _janela_ativo() + _janela_entrega() + janela_manutencao(programa)
 
 
 def _janela_entrega():
@@ -291,7 +292,7 @@ def _janela_ativo():
 <label>Tipo<select class='campo' id='a-tipo'>{_opcoes({t: t for t in TIPOS}, '')}</select></label>
 {campo('fabricante', 'Fabricante', "placeholder='Ex.: Samsung'")}{campo('modelo', 'Modelo', "required placeholder='Ex.: Galaxy A15'")}
 {campo('serie', 'Nº de série ou IMEI')}{campo('nome', 'Nome do aparelho')}{campo('responsavel', 'Responsável')}{campo('setor', 'Setor')}
-{campo('patrimonio', 'Patrimônio')}{campo('compra', 'Comprado em', "type='date' min='1990-01-01'")}{campo('garantia_meses', 'Garantia, em meses', "type='number' min='0' max='240' placeholder='Ex.: 12'")}
+{campo('patrimonio', 'Patrimônio')}{campo('compra', 'Comprado em', "type='date' min='1990-01-01'")}{campo('valor', 'Valor pago, em reais', "inputmode='decimal' placeholder='Ex.: 3.200,00'")}{campo('garantia_meses', 'Garantia, em meses', "type='number' min='0' max='240' placeholder='Ex.: 12'")}
 {campo('quantidade', 'Quantidade', "type='number' min='1' max='100000'")}</div>
 <p id='ativo-nota'></p><p class='recado' id='r-ativo' role='alert'></p>
 <div class='botoes'><button type='button' class='btn claro' id='etiqueta'>Etiqueta</button><button type='button' class='btn claro' id='baixa'>Dar baixa</button>

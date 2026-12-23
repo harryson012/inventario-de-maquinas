@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import ativos, atualizar, chamados, coleta, config, contas, drivers, enviar, espaco, etiqueta, fabricantes, historico, instalar, instalar_drivers, janelas, loja, pedidos, programas, telas, termo
+from . import ativos, atualizar, chamados, coleta, config, contas, drivers, enviar, espaco, etiqueta, fabricantes, estoque, historico, instalar, instalar_drivers, janelas, licencas, loja, pedidos, programas, telas, termo
 from .bandeja import Bandeja
 from .painel import dos_ativos, gerar_painel
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
@@ -34,7 +34,7 @@ ENTRE_PEDIDOS = 30  # segundos entre uma olhada nas respostas da equipe e outra
 ESPERA_FECHAR = 8   # segundos sem janela até o programa fechar (recarregar a página leva menos que isso)
 
 # Só com login. O resto (Painel, Drivers, Discos, Pedir ajuda) é de quem usa o computador.
-COM_LOGIN = {"inicio", "pasta", "distribuir", "ativo", "baixa", "entregar", "devolver", "importar", "chamados", "programas-equipe", "programa-quem", "programa-permitir",
+COM_LOGIN = {"inicio", "pasta", "distribuir", "ativo", "baixa", "entregar", "devolver", "importar", "chamados", "programas-equipe", "programa-quem", "programa-permitir", "peca", "peca-arquivar", "movimento", "servico", "manutencao", "licenca", "licenca-excluir",
              "conta-senha", "conta-nova", "conta-mudar", "conta-trocar"}
 SO_ADMIN = {"conta-nova", "conta-mudar", "conta-trocar"}
 PAGINAS_COM_LOGIN = {"painel.html", "ativos.xlsx", "termo.pdf", "etiquetas.pdf"}
@@ -486,6 +486,40 @@ class Servidor:
         self._enviar_sozinho()
         return {"ok": True}
 
+    # ---------- estoque e licenças ----------
+
+    def salvar_peca(self, dados):
+        estoque.salvar_peca(dados, self.exigir_conta()["nome"])
+        return {"ok": True}
+
+    def arquivar_peca(self, dados):
+        estoque.arquivar(dados.get("id"))
+        return {"ok": True}
+
+    def movimentar_peca(self, dados):
+        estoque.movimentar(dados, self.exigir_conta()["nome"])
+        self._enviar_sozinho()
+        return {"ok": True}
+
+    def anotar_servico(self, dados):
+        estoque.anotar_servico(dados, self.exigir_conta()["nome"])
+        self._enviar_sozinho()
+        return {"ok": True}
+
+    def ver_manutencao(self, dados):
+        lista = estoque.da_maquina(dados.get("id"))
+        return {"lista": [dict(m, custo=estoque.reais(m["custo"]) if m["custo"] else "") for m in lista], "total": estoque.reais(sum(m["custo"] for m in lista))}
+
+    def salvar_licenca(self, dados):
+        licencas.salvar(dados)
+        self._enviar_sozinho()
+        return {"ok": True}
+
+    def excluir_licenca(self, dados):
+        licencas.excluir(dados.get("id"))
+        self._enviar_sozinho()
+        return {"ok": True}
+
     def importar(self, dados):
         resultado = ativos.importar(str(dados.get("nome", "")), str(dados.get("conteudo", "")))
         self._enviar_sozinho()
@@ -577,7 +611,8 @@ class Servidor:
                  "entrar": self.entrar, "criar": self.criar_primeira, "recuperar": self.recuperar_conta, "conta-sair": self.sair_da_conta, "conta-senha": self.mudar_minha_senha,
                  "conta-nova": self.nova_conta, "conta-mudar": self.mudar_conta, "conta-trocar": self.trocar_senha_de, "avaliar": self.avaliar_pedido,
                  "programas-equipe": self.programas_equipe, "programa-quem": self.programa_quem, "programa-permitir": self.programa_permitir,
-                 "espaco": self.medir_espaco, "espaco-estado": self.ver_espaco, "limpar": self.limpar_temporarios, "lixeira": self.esvaziar_lixeira}
+                 "peca": self.salvar_peca, "peca-arquivar": self.arquivar_peca, "movimento": self.movimentar_peca, "servico": self.anotar_servico, "manutencao": self.ver_manutencao,
+                 "licenca": self.salvar_licenca, "licenca-excluir": self.excluir_licenca, "espaco": self.medir_espaco, "espaco-estado": self.ver_espaco, "limpar": self.limpar_temporarios, "lixeira": self.esvaziar_lixeira}
 
         if loja.na_loja():
             def recusar(_dados):

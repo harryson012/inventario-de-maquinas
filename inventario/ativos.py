@@ -21,7 +21,7 @@ from .maquina import TIPOS, nome_fabricante, util
 
 MARCA_EQUIPE = "inventario-equipe.json"  # numa pasta com este arquivo, o programa já sabe que ela é a da equipe
 TEXTOS = ("nome", "fabricante", "modelo", "serie", "responsavel", "setor", "patrimonio")
-DO_USUARIO = ("responsavel", "setor", "patrimonio", "compra", "garantia_meses")  # a coleta automática nunca apaga estes
+DO_USUARIO = ("responsavel", "setor", "patrimonio", "compra", "garantia_meses", "valor")  # a coleta automática nunca apaga estes
 DIAS_SEM_CONTATO = 30
 AVISO_GARANTIA = 60  # dias antes de vencer
 
@@ -95,6 +95,11 @@ def _limpar(dados):
         ativo["garantia_meses"] = max(0, min(int(float(str(dados.get("garantia_meses") or 0).replace(",", "."))), 240))
     except (ValueError, OverflowError):
         ativo["garantia_meses"] = 0
+    from .estoque import dinheiro
+    try:
+        ativo["valor"] = dinheiro(dados.get("valor"))
+    except ValueError:
+        ativo["valor"] = 0.0
     # Com número de série só pode ser um aparelho.
     ativo["quantidade"] = 1 if ativo["serie"] else max(1, min(quantidade, 100000))
     return ativo
@@ -122,7 +127,7 @@ def ler_todos():
         if outro:
             # O coletado no próprio computador vale mais; o outro completa o que faltar.
             melhor, resto = sorted((ativo, outro), key=lambda a: (a["origem"] != "automatico", a["baixado"]))
-            ativo = dict(melhor, **{k: melhor[k] or resto[k] for k in (*TEXTOS, "compra", "garantia_meses")})
+            ativo = dict(melhor, **{k: melhor[k] or resto[k] for k in (*TEXTOS, "compra", "garantia_meses", "valor")})
         unicos[chave] = ativo
     return sorted(unicos.values(), key=lambda a: (TIPOS.index(a["tipo"]), a["fabricante"].lower(),
                                                   a["modelo"].lower(), a["nome"].lower()))
@@ -393,7 +398,8 @@ def planilha(ativos):
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
 
-    livro, total = Workbook(), contagem(ativos)
+    from . import estoque, licencas
+    livro, total, gastos = Workbook(), contagem(ativos), estoque.custos()
 
     def folha(titulo, colunas, linhas, somar=False):
         f = livro.create_sheet(titulo)
@@ -419,9 +425,9 @@ def planilha(ativos):
           [[m["tipo"], m["fabricante"], m["modelo"], m["quantidade"]] for m in total["modelos"]], somar=True)
     folha("Por tipo", ["Tipo", "Quantidade"], [[t, n] for t, n in total["tipos"].items()], somar=True)
     folha("Ativos", ["Nome", "Tipo", "Fabricante", "Modelo", "Número de série", "Quantidade", "Responsável", "Setor",
-                     "Patrimônio", "Comprado em", "Garantia até", "Situação", "Origem", "Última atualização", "Detalhes"],
+                     "Patrimônio", "Comprado em", "Valor pago", "Peças e serviços", "Garantia até", "Situação", "Origem", "Última atualização", "Detalhes"],
           [[a["nome"], a["tipo"], a["fabricante"], a["modelo"], a["serie"], a["quantidade"], a["responsavel"], a["setor"],
-            a["patrimonio"], _data_br(a["compra"]), f"{fim_da_garantia(a)[0]:%d/%m/%Y}" if fim_da_garantia(a) else "", "Baixado" if a["baixado"] else "Em uso",
+            a["patrimonio"], _data_br(a["compra"]), a["valor"] or "", gastos.get(a["id"], ""), f"{fim_da_garantia(a)[0]:%d/%m/%Y}" if fim_da_garantia(a) else "", "Baixado" if a["baixado"] else "Em uso",
             "Coletado no computador" if a["origem"] == "automatico" else "Cadastrado",
             a["atualizado"].replace("T", " "), a["detalhes"]] for a in ativos])
     folha("Entregas", ["Aparelho", "Número de série", "Patrimônio", "Pessoa", "Setor", "Entregue em", "Devolvido em", "Acessórios e estado", "Na devolução"],
@@ -433,6 +439,14 @@ def planilha(ativos):
            for a, t in troca.lista(ativos)])
     folha("Programas", ["Programa", "Fabricante", "Versão", "Computador", "Responsável", "Permitido"],
           [[p["nome"], p["fabricante"], o["versao"], o["maquina"], o["responsavel"], "Não" if p["proibido"] else "Sim"] for p in programas.da_equipe(ativos) for o in p["onde"]])
+    nomes, pecas = {a["id"]: a["nome"] or a["modelo"] for a in ativos}, estoque.pecas(arquivadas=True)
+    folha("Estoque", ["Peça", "Quantidade", "Mínimo", "Custo de cada"], [[p["nome"], p["quantidade"], p["minimo"], p["custo"]] for p in pecas if not p["arquivada"]])
+    da_peca = {p["id"]: p["nome"] for p in pecas}
+    folha("Movimentos", ["Data", "Tipo", "Peça", "Quantidade", "Custo", "Máquina", "Chamado", "Quem", "Descrição"],
+          [[_data_br(m["data"]), estoque.TIPOS[m["tipo"]], da_peca.get(m["peca"], ""), m["quantidade"] or "", m["custo"] or "", nomes.get(m["maquina"], "Máquina removida") if m["maquina"] else "", m["chamado"] or "", m["quem"], m["descricao"]]
+           for m in estoque.movimentos()])
+    folha("Licenças", ["Programa", "Fornecedor", "Compradas", "Em uso", "Vence em", "Custo", "Cobrança", "Situação", "Observação"],
+          [[l["nome"], l["fornecedor"], l["quantidade"], l["usadas"], _data_br(l["vence"]), l["custo"], licencas.CICLOS[l["ciclo"]], "; ".join(t for _, t in l["avisos"]) or "Em dia", l["obs"]] for l in licencas.ler_todas(ativos)])
     saida = io.BytesIO()
     livro.save(saida)
     return saida.getvalue()
@@ -456,6 +470,12 @@ def escolher_pasta(caminho):
                 novo = destino / "ativos" / arquivo.name
                 if not novo.exists():
                     gravar_json(novo, ler_json(arquivo))
+            for parte in ("estoque/pecas", "estoque/movimentos", "licencas"):
+                for arquivo in (pasta_dados() / parte).glob("*.json"):
+                    novo = destino / parte / arquivo.name
+                    novo.parent.mkdir(parents=True, exist_ok=True)
+                    if not novo.exists():
+                        gravar_json(novo, ler_json(arquivo))
         except OSError as erro:
             raise ValueError("não tenho permissão para gravar nessa pasta") from erro
     config.salvar(pasta_equipe=caminho)

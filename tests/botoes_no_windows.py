@@ -165,6 +165,19 @@ post(url + "programa-permitir", {"chave": chave, "permitido": False})
 assert "1 computador tem programa que n" in post(url + "programas-equipe")["lista"] and "deveria estar instalado" in pagina(url + "painel.html")
 ok("etiquetas em PDF e programas da equipe, com aviso do nao permitido")
 
+# Estoque, manutenção e licenças
+post(url + "peca", {"nome": "SSD 480 GB", "quantidade": 4, "minimo": 3, "custo": "210,50"})
+peca = next((equipe / "estoque" / "pecas").glob("*.json")).stem
+eu = next((equipe / "ativos").glob("pc-*.json")).stem
+post(url + "servico", {"id": eu, "peca": peca, "quantidade": 1, "descricao": "Disco trocado"})
+post(url + "licenca", {"nome": "Antivírus", "quantidade": 1, "em_uso": 2, "vence": "2020-01-10", "custo": "600"})
+assert post(url + "manutencao", {"id": eu})["total"] == "R$ 210,50"
+tela = pagina(url)
+assert "1 peça está no mínimo" in tela and "Venceu em 10/01/2020" in tela and "2 em uso, 1 comprada" in tela
+compras = json.loads(Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/para-chamados.json").read_text(encoding="utf-8"))["compras"]
+assert {c["tipo"] for c in compras} >= {"licenca"}
+ok("estoque com baixa na maquina, licencas e lista de compras para o sistema de chamados")
+
 # O que ocupa espaço: só o temporário antigo sai
 import ctypes  # noqa: E402
 temporaria = Path(tempfile.gettempdir()).resolve()

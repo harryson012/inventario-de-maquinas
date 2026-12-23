@@ -6,6 +6,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from . import config as preferencias
+from . import licencas, troca
 from .painel import alertas_da_maquina
 
 PADRAO = "http://127.0.0.1:8000"
@@ -47,9 +48,16 @@ def montar(ativos):
     return lista
 
 
+def compras(ativos):
+    """O que precisa ser comprado, para o aviso e o resumo do mês do Sistema de Chamados. O estoque ele lê direto da pasta."""
+    lista = [{"codigo": f"{l['id']}-{tipo}-{l['vence'] if tipo != 'falta' else l['usadas']}", "tipo": "licenca", "texto": f"{l['nome']}: {texto}"[:300]} for l in licencas.ler_todas(ativos) for tipo, texto in l["avisos"]]
+    return lista + [{"codigo": f"troca-{a['id']}", "tipo": "troca", "texto": f"Trocar {a['nome'] or a['modelo']} ({a['fabricante']} {a['modelo']}): {', '.join(t['motivos'])}"[:300]}
+                    for a, t in troca.lista(ativos) if t["situacao"] == troca.AGORA]
+
+
 def anotar(ativos):
     """Deixa a lista na pasta do programa, para o Sistema de Chamados ler quando abrir."""
-    preferencias.gravar_json(preferencias.pasta_dados() / ARQUIVO, {"maquinas": montar(ativos)})
+    preferencias.gravar_json(preferencias.pasta_dados() / ARQUIVO, {"maquinas": montar(ativos), "compras": compras(ativos)})
 
 
 def enviar_sozinho(config, ativos):
