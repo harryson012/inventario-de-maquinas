@@ -33,7 +33,7 @@ O programa não instala drivers: ele mostra o que falta e abre a página certa d
 - Saúde do disco, antivírus e atualizações do Windows
 - Garantia de cada aparelho, com aviso antes de vencer
 - Pedido de ajuda para a equipe, com print
-- Login para a equipe de TI
+- Login antes de abrir, com pedido de ajuda para quem não tem conta
 - Programas de todos os computadores, com aviso dos não permitidos
 - O que ocupa espaço no disco e limpeza dos temporários
 - Saúde da bateria e sugestão de quando trocar cada computador

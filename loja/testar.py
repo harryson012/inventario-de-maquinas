@@ -65,12 +65,11 @@ try:
     url = esperar(lambda: json.loads((dados / "sessao.json").read_text(encoding="utf-8"))["endereco"], 60, "o programa não abriu")
     esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
     html = urllib.request.urlopen(url).read().decode()
-    assert "v-ativos" in html
-    assert "class='btn mini ferramenta'" not in html and "id='distribuir'" not in html
-    assert 'id="b-atualizar" hidden' in html
-    assert "Crie a conta do administrador" in html
+    assert "Crie a sua conta" in html and "id='v-ativos'" not in html  # nada aparece antes do login
     post(url + "criar", {"nome": "Harry", "usuario": "harry", "senha": "teste-da-loja", "repetir": "teste-da-loja"})
+    post(url + "entrar", {"usuario": "harry", "senha": "teste-da-loja", "lembrar": True})  # a janela fecha no meio do teste
     html = urllib.request.urlopen(url).read().decode()
+    assert "id='v-ativos'" in html and "class='btn mini ferramenta'" not in html and 'id="b-atualizar" hidden' in html
     assert "ms-settings:startupapps" in html and "instalado pela Microsoft Store" in html and "id='distribuir'" not in html
     for acao in ("atualizar", "distribuir", "drivers-instalar", "ferramenta", "inicio", "instalar"):
         try:
