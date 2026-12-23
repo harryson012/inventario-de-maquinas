@@ -11,7 +11,7 @@ import pytest
 from inventario import ativos, chamados, config, historico, pedidos, saude, telas
 from inventario.enviar import sem_dados_pessoais
 from inventario.painel import alertas_da_maquina
-from inventario.relatorio import alertas, gerar_html, pontos
+from inventario.relatorio import alertas, gerar_html
 from inventario.servidor import Servidor
 from tests.test_ativos import pc
 from tests.test_botoes import post
@@ -43,18 +43,17 @@ def test_sem_resposta_nao_inventa_problema():
     vazia = saude.interpretar({})
     assert saude.problemas(vazia) == [] and saude.dias_sem_atualizar(vazia) is None
     pagina = gerar_html(com(saude=vazia))
-    assert "O Windows não informou" in pagina and "Antivírus desligado" not in pagina
-    assert "O Windows não informou" in gerar_html(INVENTARIO_FALSO)  # leitura salva por uma versão antiga
+    assert "o Windows não informou" in pagina and "Antivírus desligado" not in pagina
+    assert "o Windows não informou" in gerar_html(INVENTARIO_FALSO)  # leitura salva por uma versão antiga
 
 
 def test_disco_falhando_vem_antes_de_tudo():
     inv = com(saude=saude.interpretar(RUIM))
-    lista = pontos(inv)
-    assert "pode parar" in lista[0]["titulo"] and "Disco C: quase cheio" == lista[1]["titulo"]
+    assert alertas(inv)[0].startswith("Saúde do disco") and "troque o disco" in gerar_html(inv)
     assert "Saúde do disco: Samsung SSD 870 EVO com sinal de falha" in alertas(inv)
     limpo = com(discos=[], drivers={"verificacao": "ok", "mensagem": "", "lista": []})
     limpo["hardware"]["memoria_total_gb"] = 16
-    assert "Tudo certo nesta máquina" in gerar_html(limpo)
+    assert "Tudo certo nesta máquina." in gerar_html(limpo)
 
 
 def test_problemas_de_saude_chegam_ao_sistema_de_chamados():
@@ -108,7 +107,7 @@ def test_garantia():
     assert ativo["garantia_meses"] == 12
     s = Servidor(pc("PC-1", "AAA1"))
     pagina = s.pagina()
-    assert "A garantia está acabando" in pagina and "Vence em" in pagina
+    assert "A garantia vence em" in pagina and "Garantia vence em" in pagina
     assert not any("arantia" in t for t in chamados.montar([ativo])[0]["alertas"])  # não vira chamado sozinha
     texto = "Modelo;Série;Comprado em;Garantia (meses)\nGalaxy A15;R1;02/02/2024;24\n"
     ativos.importar("a.csv", base64.b64encode(texto.encode()).decode())
@@ -128,7 +127,7 @@ def test_pedir_ajuda_e_acompanhar(tmp_path):
     assert arquivo.with_suffix(".png").read_bytes() == PNG and len(arquivo.stem) == 32
     assert pedido["solicitante"] == "Ana" and pedido["urgente"] and pedido["identidade"].startswith("pc-") and pedido["maquina"] == "PC-SUPORTE-01"
     lista = post(url + "pedidos")["lista"]
-    assert "esperando a equipe" in lista and "<b>parou" not in lista
+    assert "Esperando a equipe" in lista and "<b>parou" not in lista
     assert pedidos.quem("x", "y") == ("Ana", "RH") and pedidos.esperando()
     for situacao, texto in (("aberto", "A equipe recebeu"), ("em_atendimento", "Harry está atendendo"), ("fechado", "Papel trocado")):
         config.gravar_json(arquivo, dict(pedido, resposta={"chamado": 7, "situacao": situacao, "tecnico": "Harry", "solucao": "Papel trocado", "atualizado": "2026-12-22T10:00:00"}))

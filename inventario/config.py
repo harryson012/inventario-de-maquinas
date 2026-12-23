@@ -8,7 +8,8 @@ from pathlib import Path
 from . import loja
 
 NOME = "Inventário de Máquinas"
-CORES = {"padrao": "Azul", "petroleo": "Petróleo", "roxo": "Roxo", "verde": "Verde", "vermelho": "Vermelho", "laranja": "Laranja", "rosa": "Rosa"}
+CORES = {"padrao": "Vermelho e amarelo", "roxo": "Roxo", "azul": "Azul", "verde": "Verde",
+         "vermelho": "Vermelho", "laranja": "Laranja", "rosa": "Rosa"}
 MODOS = {"": "Igual ao Windows", "claro": "Claro", "escuro": "Escuro"}
 PADRAO = {"cor": "padrao", "modo": "", "pasta_equipe": "", "chamados": "", "chamados_auto": "",
           "relogio": "sim", "atualizar_sozinho": "sim"}
@@ -47,6 +48,8 @@ def ler_json(caminho):
 def carregar():
     salvo = ler_json(pasta_dados() / "config.json")
     config = {k: salvo[k] if isinstance(salvo.get(k), str) else v for k, v in PADRAO.items()}
+    if config["cor"] == "petroleo":
+        config["cor"] = "azul"  # cor que só existiu nas versões 1.8.0 e 1.9.0
     if config["cor"] not in CORES:
         config["cor"] = "padrao"
     if config["modo"] not in MODOS:

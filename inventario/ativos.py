@@ -403,7 +403,7 @@ def planilha(ativos):
             f.cell(fim + 1, 1, "Total").font = Font(bold=True)
             f.cell(fim + 1, len(colunas), f"=SUM({letra}2:{letra}{max(fim, 2)})").font = Font(bold=True)
         for celula in f[1]:
-            celula.font, celula.fill = Font(bold=True), PatternFill("solid", fgColor="DCE7FB")
+            celula.font, celula.fill = Font(bold=True), PatternFill("solid", fgColor="FFC928")
         for m in range(1, len(colunas) + 1):
             largura = max(len(str(l[m - 1])) for l in [colunas, *linhas])
             f.column_dimensions[get_column_letter(m)].width = min(max(largura + 3, 12), 50)

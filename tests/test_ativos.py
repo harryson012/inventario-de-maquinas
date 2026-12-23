@@ -255,3 +255,8 @@ def test_entrega_e_devolucao():
     for ruim in (9, -1):
         with pytest.raises(ValueError):
             ativos.buscar_entrega(codigo, ruim)
+
+
+def test_cor_que_deixou_de_existir():
+    config.salvar(cor="petroleo")
+    assert config.carregar()["cor"] == "azul"

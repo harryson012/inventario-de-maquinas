@@ -6,7 +6,7 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 
 ![Testes](https://github.com/harryson012/inventario-de-maquinas/actions/workflows/testes.yml/badge.svg)
 
-![Esta máquina](docs/relatorio.png)
+![Painel do relatório](docs/relatorio.png)
 
 ![Aba de drivers](docs/drivers.png)
 
@@ -50,7 +50,7 @@ A consulta precisa de internet e pode levar alguns minutos. Se a consulta falhar
 
 ## Pedir ajuda
 
-A pessoa escreve o que está acontecendo, cola um print com Ctrl+V e clica em **Enviar pedido**. O pedido vai para a pasta da equipe com o nome e os problemas do computador, e o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) 1.6.0 ou mais novo transforma em chamado. A resposta aparece em **Seus pedidos** e num aviso ao lado do relógio.
+A pessoa escreve o que está acontecendo, cola um print com Ctrl+V e clica em **Enviar pedido**, na aba **Pedir ajuda**. O pedido vai para a pasta da equipe com o nome e os problemas do computador, e o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) 1.6.0 ou mais novo transforma em chamado. A resposta aparece em **Seus pedidos** e num aviso ao lado do relógio.
 
 Para funcionar entre computadores, todos precisam usar a mesma pasta em **Ajustes > Pasta da equipe**, inclusive o que tem o Sistema de Chamados. Quem acessa a pasta consegue ler os pedidos.
 
@@ -88,7 +88,7 @@ Em **Ajustes > Sistema de chamados**, o botão **Enviar máquinas** manda os apa
 
 - `NOME-DA-MAQUINA.json`: tudo o que foi coletado, para usar em outros programas.
 - `inventario.csv`: uma linha por máquina. Rode em várias máquinas apontando para a mesma pasta e abra no Excel para comparar.
-- `NOME-DA-MAQUINA.html`: relatório com abas (Esta máquina, Drivers, Discos e Programas), alertas, busca, filtros e modo claro ou escuro. Veja um [exemplo](exemplos/relatorio-exemplo.html).
+- `NOME-DA-MAQUINA.html`: relatório com abas (Painel, Drivers, Discos e Programas), alertas, busca, filtros e modo claro ou escuro. Veja um [exemplo](exemplos/relatorio-exemplo.html).
 
 ## Instalar (Windows)
 
@@ -168,8 +168,7 @@ inventario/
   atualizar.py   procura e instala a versão nova do .exe
   enviar.py      print e relatório de problema
   servidor.py    liga os botões da página ao programa (só neste computador)
-  visual.py      aparência do programa e do relatório (CSS, ícones e scripts)
-  fonte.py       letra Public Sans
+  visual.py      aparência do relatório (CSS, ícones e abas)
   __main__.py    linha de comando (python -m inventario)
 executavel.py    ponto de entrada do .exe (PyInstaller)
 tests/           testes com pytest

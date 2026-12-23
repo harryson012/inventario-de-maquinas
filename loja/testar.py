@@ -66,7 +66,7 @@ try:
     esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
     html = urllib.request.urlopen(url).read().decode()
     assert "v-ativos" in html and "ms-settings:startupapps" in html and "instalado pela Microsoft Store" in html
-    assert "class='btn ferramenta'" not in html and "id='distribuir'" not in html
+    assert "class='btn mini ferramenta'" not in html and "id='distribuir'" not in html
     assert 'id="b-atualizar" hidden' in html
     for acao in ("atualizar", "distribuir", "drivers-instalar", "ferramenta", "inicio", "instalar"):
         try:

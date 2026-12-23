@@ -7,14 +7,12 @@ from datetime import date
 from pathlib import Path
 
 from .enviar import achar_edge
-from .fonte import EM_TEXTO
 
 MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
 
 ESTILO = """
-@font-face { font-family:"Public Sans"; src:url(data:font/woff2;base64,""" + EM_TEXTO + """) format("woff2"); font-weight:100 900; }
 @page { size:A4; margin:22mm 20mm; }
-body { margin:0; font:11.5pt/1.55 "Public Sans","Segoe UI",sans-serif; color:#17212b; }
+body { margin:0; font:11.5pt/1.55 "Segoe UI",sans-serif; color:#17212b; }
 h1 { margin:0 0 20pt; font-size:19pt; font-weight:600; } p { margin:0 0 12pt; }
 table { width:100%; border-collapse:collapse; margin:6pt 0 18pt; } td { padding:7pt 0; border-block:1px solid #c9d3dc; vertical-align:top; } td:first-child { width:38%; color:#4a5866; } td:last-child { font-weight:600; overflow-wrap:anywhere; }
 .assinaturas { display:grid; grid-template-columns:1fr 1fr; gap:30pt; margin-top:70pt; break-inside:avoid; } .assinaturas div { padding-top:6pt; border-top:1px solid #17212b; } .assinaturas span { display:block; color:#4a5866; }
