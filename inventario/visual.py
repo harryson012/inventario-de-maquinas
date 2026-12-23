@@ -146,7 +146,7 @@ SCRIPT_INSTALAR = """
 """
 
 # Abas Ativos e Ajustes.
-# Pedir ajuda: serve dentro do programa e na página de quem não tem conta.
+# Pedir ajuda: serve dentro do programa e na tela do cliente.
 SCRIPT_AJUDA = """
 (function () {
   var el = function (i) { return document.getElementById(i); }; if (!el('form-ajuda')) return;
@@ -169,7 +169,7 @@ SCRIPT_AJUDA = """
     }).then(function (print) {
       return chamar('pedir', { descricao: el('p-descricao').value, nome: el('p-nome').value, setor: el('p-setor').value, urgente: el('p-urgente').checked, print: print });
     }).then(function () {
-      el('p-descricao').value = ''; el('p-urgente').checked = false; arquivo.value = ''; mostrarPrint(); recado.textContent = 'Pedido enviado. Acompanhe a resposta em Seus pedidos.'; olharPedidos();
+      el('p-descricao').value = ''; el('p-urgente').checked = false; arquivo.value = ''; mostrarPrint(); recado.textContent = 'Enviado. Acompanhe a resposta nesta tela.'; olharPedidos();
     }).catch(function (e) { recado.textContent = 'Não deu para enviar: ' + e.message + '.'; }).then(function () { botao.disabled = false; });
   });
   function olharPedidos() { chamar('pedidos').then(function (r) { if (el('pedidos').innerHTML !== r.lista) el('pedidos').innerHTML = r.lista; }).catch(function () {}); }
@@ -193,25 +193,69 @@ SCRIPT_AJUDA = """
 })();
 """
 
-# A porta: entrar, criar a primeira conta, recuperar a senha e guardar o código.
+# Contas e formulários simples: servem dentro do programa e na tela do cliente.
+SCRIPT_CONTAS = """
+(function () {
+  var el = function (i) { return document.getElementById(i); };
+  function frase(t) { t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?]$/.test(t) ? t : t + '.'; }
+  function recadoDe(n) { return (n.matches('form') && n.querySelector('.recado')) || n.closest('.item, .cartao').querySelector('.recado'); }
+  window.dadosDe = function (f) { var d = {}; [].forEach.call(f.elements, function (c) { if (c.name && (c.type !== 'radio' || c.checked)) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; }); return d; };
+  document.querySelectorAll('[data-conta]').forEach(function (f) { f.addEventListener('submit', function (ev) {
+    ev.preventDefault(); var recado = recadoDe(f), botao = f.querySelector('.btn:not([type=button])'), nome = botao.textContent; recado.textContent = ''; botao.disabled = true; botao.textContent = 'Aguarde...';
+    chamar(f.dataset.conta, dadosDe(f)).then(function (r) { if (r.recado) { recado.textContent = r.recado; if (!f.closest('dialog')) f.reset(); return; } location.reload(); },
+      function (e) { recado.textContent = frase(e.message); }).then(function () { botao.disabled = false; botao.textContent = nome; });
+  }); });
+  document.querySelectorAll('[data-acao]').forEach(function (b) { b.addEventListener('click', function () {
+    var recado = recadoDe(b), nome = b.textContent; b.disabled = true; b.textContent = 'Aguarde...'; recado.textContent = '';
+    chamar(b.dataset.acao).then(function (r) { if (!r.recado) return location.reload(); recado.textContent = r.recado; if (b.dataset.mostra) { var f = el(b.dataset.mostra); f.hidden = false; f.elements[0].focus(); nome = 'Enviar outro código'; } },
+      function (e) { recado.textContent = frase(e.message); }).then(function () { b.disabled = false; b.textContent = nome; });
+  }); });
+  function mudar(b, d) { chamar('conta-mudar', d).then(function () { location.reload(); }, function (e) { recadoDe(b).textContent = frase('não deu para mudar: ' + e.message); }); }
+  document.querySelectorAll('[data-mudar]').forEach(function (b) { b.addEventListener('click', function () { mudar(b, { id: b.dataset.mudar, ativa: !!b.dataset.ativa }); }); });
+  document.querySelectorAll('[data-papel-de]').forEach(function (s) { s.addEventListener('change', function () { mudar(s, { id: s.dataset.papelDe, papel: s.value }); }); });
+  if (el('d-excluir-conta')) (function () {
+    var d = el('d-excluir-conta'), qual = '';
+    document.querySelectorAll('[data-excluir-conta]').forEach(function (b) { b.addEventListener('click', function () {
+      qual = b.dataset.excluirConta; d.querySelector('.recado').textContent = ''; el('ec-texto').textContent = b.closest('li').querySelector('b').textContent + ' deixa de entrar em todos os computadores, e não dá para desfazer. Os chamados que essa pessoa abriu ou atendeu continuam.'; d.showModal();
+    }); });
+    el('ec-sim').addEventListener('click', function () { chamar('conta-excluir', { id: qual }).then(function () { location.reload(); }, function (e) { d.querySelector('.recado').textContent = frase('não deu para excluir: ' + e.message); }); });
+  })();
+  if (el('f-correio')) (function () {
+    var f = el('f-correio'); function ver() { f.querySelectorAll('[data-servico]').forEach(function (n) { n.hidden = n.dataset.servico !== f.elements.servico.value; }); }
+    f.elements.servico.addEventListener('change', ver); ver();
+  })();
+  if (el('sair-da-conta')) el('sair-da-conta').addEventListener('click', function () { chamar('conta-sair').then(function () { location.reload(); }, function () { location.reload(); }); });
+})();
+"""
+
+# A porta: entrar, criar a conta e trocar a senha com o código do e-mail.
 SCRIPT_ENTRAR = """
 (function () {
   var el = function (i) { return document.getElementById(i); }, forms = [].slice.call(document.querySelectorAll('[data-login]'));
-  function ir() { location.reload(); }
+  function forma(nome) { return forms.filter(function (f) { return f.dataset.login === nome; })[0]; }
+  function mostrar(nome, quem) {
+    var f = forma(nome); forms.forEach(function (o) { o.hidden = o !== f; o.querySelector('.recado').textContent = ''; });
+    if (quem !== undefined && f.elements.usuario) f.elements.usuario.value = quem; if (nome === 'redefinir') { el('para-quem').textContent = quem; f.elements.codigo.value = ''; }
+    var vazio = [].filter.call(f.elements, function (c) { return c.name && c.type !== 'hidden' && c.type !== 'checkbox' && !c.value; })[0]; if (vazio) vazio.focus(); window.scrollTo(0, 0);
+  }
+  function errou(f, e) { var t = e.message; t = t.charAt(0).toUpperCase() + t.slice(1); f.querySelector('.recado').textContent = /[.!?]$/.test(t) ? t : t + '.'; }
   forms.forEach(function (f) { f.addEventListener('submit', function (ev) {
-    ev.preventDefault(); var recado = f.querySelector('.recado'), botao = f.querySelector('.btn.largo'), d = {}; [].forEach.call(f.elements, function (c) { if (c.name) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; });
-    recado.textContent = ''; botao.disabled = true; botao.classList.add('enviando');
-    chamar(f.dataset.login, d).then(function (r) { if (!r.codigo) return ir(); forms.forEach(function (o) { o.hidden = true; }); document.querySelector('.sem-conta').hidden = true; el('codigo').textContent = r.codigo; el('codigo-novo').hidden = false; el('copiar-codigo').focus(); },
-      function (e) { recado.textContent = e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.'; botao.disabled = false; botao.classList.remove('enviando'); var s = f.querySelector('[type=password], [name=senha]'); s.focus(); s.select(); });
+    ev.preventDefault(); var botao = f.querySelector('.btn.largo'), d = {}; [].forEach.call(f.elements, function (c) { if (c.name) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; });
+    f.querySelector('.recado').textContent = ''; botao.disabled = true; botao.classList.add('enviando');
+    function solta() { botao.disabled = false; botao.classList.remove('enviando'); }
+    chamar(f.dataset.login, d).then(function (r) { if (!r.enviado) return location.reload(); solta(); mostrar('redefinir', d.usuario); },
+      function (e) { solta(); errou(f, e); var s = f.elements[{ entrar: 'senha', redefinir: 'codigo' }[f.dataset.login]]; if (s) { s.focus(); s.select(); } });
   }); });
-  document.querySelectorAll('[data-trocar]').forEach(function (b) { b.addEventListener('click', function () { var u = b.closest('form').elements.usuario.value; forms.forEach(function (f) { f.hidden = !f.hidden; if (!f.hidden) { f.elements.usuario.value = u; (u ? f.elements[f.dataset.login === 'entrar' ? 'senha' : 'codigo'] : f.elements.usuario).focus(); } }); }); });
+  document.querySelectorAll('[data-ir]').forEach(function (b) { b.addEventListener('click', function () { var u = b.closest('form').elements.usuario; mostrar(b.dataset.ir, u ? u.value : undefined); }); });
+  document.querySelectorAll('[data-reenviar]').forEach(function (b) { b.addEventListener('click', function () {
+    var f = b.closest('form'), nome = b.textContent; b.disabled = true; b.textContent = 'Enviando...'; f.querySelector('.recado').textContent = '';
+    chamar('esqueci', { usuario: f.elements.usuario.value }).then(function () { b.textContent = 'Enviado'; }, function (e) { errou(f, e); b.textContent = nome; }).then(function () { setTimeout(function () { b.disabled = false; b.textContent = nome; }, b.textContent === 'Enviado' ? 60000 : 0); });
+  }); });
   document.querySelectorAll('.ver').forEach(function (b) { b.addEventListener('click', function () { var c = b.previousElementSibling, mostrar = c.type === 'password'; c.type = mostrar ? 'text' : 'password'; b.setAttribute('aria-pressed', String(mostrar)); b.setAttribute('aria-label', mostrar ? 'Esconder a senha' : 'Mostrar a senha'); c.focus(); }); });
   document.querySelectorAll('.maiusculas').forEach(function (p) { var c = p.parentNode.querySelector('input'); ['keydown', 'keyup'].forEach(function (n) { c.addEventListener(n, function (ev) { if (ev.getModifierState) p.hidden = !ev.getModifierState('CapsLock'); }); }); c.addEventListener('blur', function () { p.hidden = true; }); });
   document.querySelectorAll('[data-forca]').forEach(function (q) { el(q.dataset.forca).addEventListener('input', function () {
     var s = this.value, n = s.length < 8 ? 0 : 1 + (s.length >= 12) + (/[a-z]/i.test(s) && /[^a-z]/i.test(s) && s.length >= 10); n = Math.min(n, 3); q.dataset.nivel = s ? Math.max(n, .5) : 0; q.querySelector('span').textContent = !s ? 'Use 8 caracteres ou mais' : ['Curta demais', 'Serve, mas pode ser maior', 'Boa', 'Forte'][n];
   }); });
-  if (el('codigo-ok')) el('codigo-ok').addEventListener('click', ir);
-  if (el('copiar-codigo')) el('copiar-codigo').addEventListener('click', function () { var b = this.querySelector('span'); navigator.clipboard.writeText(el('codigo').textContent).then(function () { b.textContent = 'Copiado'; }, function () { getSelection().selectAllChildren(el('codigo')); b.textContent = 'Aperte Ctrl+C para copiar'; }); });
   document.querySelectorAll('[data-de-novo]').forEach(function (b) { b.addEventListener('click', function () { location.reload(); }); });
 })();
 """
@@ -333,13 +377,14 @@ SCRIPT_APP = """
   function alertar(e) { el('quem-titulo').textContent = 'Não deu certo'; el('quem-lista').innerHTML = ''; el('quem-lista').appendChild(novo('li', e.message)); el('d-quem').showModal(); }
 
   // Estoque, licenças e manutenção: a janela abre com os dados da linha
-  document.querySelectorAll('[data-janela]').forEach(function (b) { b.addEventListener('click', function () {
-    var d = el(b.dataset.janela), f = d.querySelector('form'), v = JSON.parse(b.dataset.dados || '{}'); f.reset(); f.querySelector('.recado').textContent = '';
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-janela]'); if (!b) return; var d = el(b.dataset.janela), f = d.querySelector('form'), v = JSON.parse(b.dataset.dados || '{}'); f.reset(); f.querySelector('.recado').textContent = '';
     [].forEach.call(f.elements, function (c) { if (!c.name || c.type === 'radio') return; if (v[c.name] !== undefined) c.value = v[c.name]; else if (c.type === 'hidden') c.value = ''; });
     d.querySelectorAll('[data-texto]').forEach(function (t) { t.textContent = v[t.dataset.texto] || ''; }); d.querySelectorAll('[data-titulo]').forEach(function (t) { t.textContent = t.dataset.titulo.split('|')[v.id ? 1 : 0]; });
     d.querySelectorAll('[data-so]').forEach(function (t) { t.hidden = (t.dataset.so === 'antigo') !== !!v.id; }); d.querySelectorAll('[data-excluir]').forEach(function (t) { t.textContent = t.dataset.nome || (t.dataset.nome = t.textContent); delete t.dataset.certeza; });
+    d.querySelectorAll('[data-se]').forEach(function (t) { t.hidden = !v[t.dataset.se]; });
     if (f.tipo) mudarTipo(); d.showModal();
-  }); });
+  });
   function mudarTipo() { var f = el('d-movimento').querySelector('form'), t = f.querySelector('[name=tipo]:checked').value; el('m-quantas').textContent = { entrada: 'Quantas chegaram', saida: 'Quantas saíram', acerto: 'Quantas há na prateleira' }[t]; f.querySelectorAll('[data-mov]').forEach(function (l) { l.hidden = l.dataset.mov !== t; }); }
   document.querySelectorAll('#d-movimento [name=tipo]').forEach(function (r) { r.addEventListener('change', mudarTipo); });
   document.querySelectorAll('[data-excluir]').forEach(function (b) { b.addEventListener('click', function () {
@@ -358,21 +403,12 @@ SCRIPT_APP = """
     }, function (e) { el('mn-total').textContent = 'Não deu para ler: ' + e.message + '.'; });
   }); });
 
-  // Login e contas
-  function dadosDe(f) { var d = {}; [].forEach.call(f.elements, function (c) { if (c.name && (c.type !== 'radio' || c.checked)) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; }); return d; }
-  function mostrarCodigo(r) { el('codigo').textContent = r.codigo; el('codigo-titulo').textContent = r.de ? 'Entregue este código a ' + r.de : 'Guarde este código'; el('d-codigo').showModal(); }
-  el('codigo-ok').addEventListener('click', function () { location.reload(); });
-  el('d-codigo').addEventListener('cancel', function (ev) { ev.preventDefault(); });
-  document.querySelectorAll('[data-conta]').forEach(function (f) { f.addEventListener('submit', function (ev) {
-    ev.preventDefault(); var recado = f.querySelector('.recado') || f.closest('.item, .cartao').querySelector('.recado'), botao = f.querySelector('.btn:not([type=button])'); recado.textContent = ''; botao.disabled = true;
-    chamar(f.dataset.conta, dadosDe(f)).then(function (r) { if (r.codigo) return mostrarCodigo(r); if (r.recado) { recado.textContent = r.recado; return f.reset(); } location.reload(); },
-      function (e) { recado.textContent = e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.'; }).then(function () { botao.disabled = false; });
-  }); });
-  document.querySelectorAll('[data-mudar]').forEach(function (b) { b.addEventListener('click', function () {
-    var d = { id: b.dataset.mudar }; if (b.dataset.papel) d.papel = b.dataset.papel; else d.ativa = !!b.dataset.ativa;
-    chamar('conta-mudar', d).then(function () { location.reload(); }, function (e) { b.closest('.item, .cartao').querySelector('.recado').textContent = 'Não deu para mudar: ' + e.message + '.'; });
-  }); });
-  if (el('sair-da-conta')) el('sair-da-conta').addEventListener('click', function () { chamar('conta-sair').then(function () { location.reload(); }, alertar); });
+  // Chamados da equipe: a lista se atualiza sozinha enquanto ninguém procura nem edita
+  setInterval(function () {
+    var f = el('fila'); if (!f || el('v-chamados').hidden || document.querySelector('dialog[open]')) return;
+    var busca = f.querySelector('.busca'), chip = f.querySelector('.chip[aria-pressed=true]'); if (busca && (busca.value || document.activeElement === busca || chip.dataset.situacao)) return;
+    chamar('fila').then(function (r) { if (document.querySelector('dialog[open]') || f.dataset.antes === r.lista) return; f.dataset.antes = r.lista; f.innerHTML = r.lista; f.querySelectorAll('.filtravel').forEach(ligarFiltro); }).catch(function () {});
+  }, 10000);
 
   // Ajustes
   if (el('modo')) (function () {
@@ -580,6 +616,7 @@ _ICONES = {
     "estoque": "<path d='M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9'/>",
     "licencas": "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M7 10h6M7 14h4'/><circle cx='16.5' cy='13' r='2.2'/>",
     "ajustes": "<circle cx='12' cy='12' r='3.2'/><path d='M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.9 2.9M16.2 16.2l2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9'/>",
+    "chamados": "<path d='M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z'/><path d='M14 5v3M14 10.5v3M14 16v3'/>",
     "ajuda": "<circle cx='12' cy='12' r='9'/><path d='M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8h.01'/>",
     "saude": "<path d='M12 20s-8-4.8-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.2 12 20 12 20z'/>",
     "mais": "<path d='M12 5v14M5 12h14'/>",

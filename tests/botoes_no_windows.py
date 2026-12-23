@@ -23,6 +23,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 from inventario import __version__, atualizar, bandeja, janelas, enviar, fabricantes, instalar, instalar_drivers  # noqa: E402
+from tests.smtp_falso import Servidor as Correio  # noqa: E402
 
 TEMP = Path(tempfile.mkdtemp())
 AVISO = TEMP / "endereco.txt"
@@ -114,7 +115,7 @@ ok("instalou, com atalhos e inicio com o Windows")
 assert "Crie a sua conta" in pagina(url)  # nada aparece antes do login
 esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
 html = pagina(url)
-assert "id='v-painel'" not in html and "id='v-ativos'" not in html and "id='form-ajuda'" in pagina(url + "?ajuda")
+assert "id='v-painel'" not in html and "id='v-ativos'" not in html and "form-ajuda" not in html
 print(json.dumps(post(url + "coleta")["etapas"]))
 def codigo_de(url, dados=None):
     try:
@@ -124,9 +125,9 @@ def codigo_de(url, dados=None):
         return erro.code
 
 
-CONTA = {"nome": "Harry", "usuario": "harry", "senha": "teste-do-windows"}
+CONTA = {"nome": "Harry", "usuario": "harry", "email": "harry@empresa.com.br", "senha": "teste-do-windows"}
 assert codigo_de(url + "pasta", b"{}") == codigo_de(url + "verificar-drivers", b"{}") == codigo_de(url + "ativos.xlsx") == codigo_de(url + "painel.html") == 401
-assert len(post(url + "criar", dict(CONTA, repetir=CONTA["senha"]))["codigo"]) == 23
+post(url + "criar", dict(CONTA, repetir=CONTA["senha"]))
 html = pagina(url)
 assert "id='pasta'" in html and "id='v-ativos'" in html and "id='v-ajustes'" in html and socket.gethostname() in html
 post(url + "conta-sair")
@@ -201,6 +202,30 @@ print("LIXEIRA", post(url + "lixeira"))
 post(url + "coleta")  # o programa continua de pé depois de limpar a pasta temporária
 ok("mediu o disco, apagou so o temporario antigo e esvaziou a lixeira")
 ok("aba Ativos, pasta da equipe, entrega com termo em PDF, planilha e cor")
+
+# Uma cliente cria a conta, abre um chamado e não alcança o resto; a senha dela volta por e-mail; e o administrador exclui a conta
+caixa = Correio()
+post(url + "correio", caixa.dados())
+guardado = json.loads(Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/correio.json").read_text(encoding="utf-8"))["senha"]
+assert guardado.startswith("windows:") and "senha-do-email" not in guardado and caixa.caixa[-1][0] == ["harry@empresa.com.br"]
+ANA = {"nome": "Ana Lima", "email": "ana@empresa.com.br", "setor": "RH", "senha": "senha-da-ana-1", "repetir": "senha-da-ana-1"}
+post(url + "cadastrar", ANA)
+html = pagina(url)
+assert "Seus chamados" in html and "id='v-ativos'" not in html and codigo_de(url + "ativos.xlsx") == 401 and codigo_de(url + "lixeira", b"{}") == codigo_de(url + "conta-excluir", b"{}") == 403
+post(url + "pedir", {"descricao": "Chamado da Ana"})
+assert "Chamado da Ana" in post(url + "pedidos")["lista"]
+post(url + "conta-sair")
+post(url + "esqueci", {"usuario": ANA["email"]})
+assert caixa.caixa[-1][0] == [ANA["email"]]
+post(url + "redefinir", {"usuario": ANA["email"], "codigo": caixa.codigo(), "senha": "senha-da-ana-2"})
+assert "Seus chamados" in pagina(url)
+post(url + "entrar", dict(CONTA, lembrar=True))
+dela = next(c["id"] for c in json.loads((equipe / "clientes.json").read_text(encoding="utf-8"))["contas"])
+post(url + "conta-excluir", {"id": dela})
+assert codigo_de(url + "entrar", json.dumps({"usuario": ANA["email"], "senha": "senha-da-ana-2"}).encode()) == 500
+for sobra in (equipe / "pedidos").glob("*"):
+    sobra.unlink()
+ok("cliente criou a conta, abriu chamado e trocou a senha pelo e-mail; o administrador excluiu a conta")
 
 # Saúde, histórico e pedido de ajuda, com o Windows respondendo de verdade
 inv = json.loads(next((Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/relatorios")).glob("*.json")).read_text(encoding="utf-8"))

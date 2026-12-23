@@ -119,7 +119,7 @@ def test_pedir_ajuda_e_acompanhar(tmp_path):
     equipe = tmp_path / "equipe"
     equipe.mkdir()
     ativos.escolher_pasta(str(equipe))
-    s = Servidor(INVENTARIO_FALSO)
+    s = logado(INVENTARIO_FALSO)
     url = s.iniciar()
     post(url + "pedir", {"descricao": "A impressora <b>parou</b>", "nome": "Ana", "setor": "RH", "urgente": True, "print": "data:image/png;base64," + base64.b64encode(PNG).decode()})
     arquivo, = (equipe / "pedidos").glob("*.json")
@@ -139,7 +139,7 @@ def test_pedir_ajuda_e_acompanhar(tmp_path):
 
 
 def test_pedido_incompleto_ou_com_arquivo_errado(tmp_path):
-    url = Servidor(INVENTARIO_FALSO).iniciar()
+    url = logado(INVENTARIO_FALSO).iniciar()
     for dados, motivo in (({"nome": "Ana", "descricao": " "}, "acontecendo"), ({"descricao": "parou tudo"}, "seu nome"),
                           ({"nome": "Ana", "descricao": "parou", "print": base64.b64encode(b"MZ executavel").decode()}, "PNG ou JPG")):
         with pytest.raises(urllib.error.HTTPError) as erro:

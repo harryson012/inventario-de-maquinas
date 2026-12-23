@@ -11,7 +11,7 @@ import pytest
 
 from inventario import ativos, bateria, config, contas, espaco, etiqueta, pedidos, programas, telas, troca
 from inventario.painel import dos_ativos, gerar_painel
-from inventario.servidor import PAGINAS_COM_LOGIN, SEM_LOGIN, Servidor
+from inventario.servidor import PAGINAS_COM_LOGIN, SEM_LOGIN, SO_ADMIN, Servidor
 from tests.test_ativos import pc
 from tests.test_botoes import logado, post
 from tests.test_relatorio import INVENTARIO_FALSO
@@ -56,16 +56,6 @@ def test_nada_aparece_antes_do_login():
     assert post(url + "config", {"modo": "escuro"})["modo"] == "escuro"
 
 
-def test_pedir_ajuda_sem_conta():
-    s = Servidor(INVENTARIO_FALSO)
-    url = s.iniciar()
-    pagina = ler(url + "?ajuda")
-    assert "id='form-ajuda'" in pagina and "Entrar na conta" in pagina and "id='v-painel'" not in pagina and "id='v-ativos'" not in pagina
-    post(url + "pedir", {"descricao": "Teste", "nome": "Ana"})
-    assert "Teste" in post(url + "pedidos")["lista"]
-    assert "Lendo os dados" in Servidor().pagina(ajuda=True)
-
-
 def test_fechar_a_janela_pede_login_de_novo(monkeypatch):
     from inventario import servidor
     monkeypatch.setattr(servidor, "ESPERA_FECHAR", 0)
@@ -83,18 +73,19 @@ def test_fechar_a_janela_pede_login_de_novo(monkeypatch):
     assert not contas.lembrada()
 
 
-def test_criar_entrar_sair_e_recuperar():
+def test_criar_entrar_e_sair():
     url = Servidor(INVENTARIO_FALSO).iniciar()
-    dados = {"nome": "Harry", "usuario": "Harry", "senha": SENHA, "repetir": SENHA}
+    dados = {"nome": "Harry", "usuario": "Harry", "email": "Harry@Empresa.com.br", "senha": SENHA, "repetir": SENHA}
     assert "diferentes" in recusa(url + "criar", dict(dados, repetir="x"))[1]
     assert "fácil" in recusa(url + "criar", dict(dados, senha="12345678", repetir="12345678"))[1]
-    codigo = post(url + "criar", dados)["codigo"]
-    assert "Todos os ativos" in ler(url) and "Contas da equipe" in ler(url)
+    assert "e-mail" in recusa(url + "criar", dict(dados, email="harry"))[1]
+    post(url + "criar", dados)
+    assert "Todos os ativos" in ler(url) and "Nova conta da equipe" in ler(url)
     assert "já existe" in recusa(url + "criar", dict(dados, usuario="invasor"))[1]
     assert not contas.lembrada()
     post(url + "entrar", {"usuario": "harry", "senha": SENHA, "lembrar": True})
     guardado = (config.pasta_dados() / contas.ARQUIVO).read_text(encoding="utf-8")
-    assert SENHA not in guardado and codigo not in guardado and contas.lembrada() not in guardado
+    assert SENHA not in guardado and contas.lembrada() not in guardado
     outro = Servidor(INVENTARIO_FALSO)  # o programa abriu de novo: continua conectado
     assert outro.conta()["usuario"] == "harry"
     velha = outro.sessao
@@ -103,9 +94,7 @@ def test_criar_entrar_sair_e_recuperar():
     assert recusa(url + "entrar", {"usuario": "harry", "senha": "errada-123"})[1] == recusa(url + "entrar", {"usuario": "ninguem", "senha": "errada-123"})[1]
     post(url + "entrar", {"usuario": " HARRY ", "senha": SENHA})
     assert "Todos os ativos" in ler(url) and not contas.lembrada()  # sem marcar, vale só enquanto o programa está aberto
-    novo = post(url + "recuperar", {"usuario": "harry", "codigo": codigo.lower().replace("-", " "), "senha": "nova-senha-9"})["codigo"]
-    assert novo != codigo and "código" in recusa(url + "recuperar", {"usuario": "harry", "codigo": codigo, "senha": "outra-senha-9"})[1]
-    assert contas.conferir_acesso("harry", "nova-senha-9")
+    assert contas.conferir_acesso("harry@empresa.com.br", SENHA)["usuario"] == "harry"  # o e-mail também entra
 
 
 def test_muitos_erros_fazem_esperar():
@@ -118,14 +107,14 @@ def test_muitos_erros_fazem_esperar():
 def test_tecnico_nao_mexe_nas_contas():
     s = logado(INVENTARIO_FALSO)
     url = s.iniciar()
-    r = post(url + "conta-nova", {"nome": "Bia <b>", "usuario": "bia", "senha": "senha-da-bia", "papel": "tecnico"})
-    assert r["de"] == "Bia <b>" and "Bia <b>" not in ler(url)
+    post(url + "conta-nova", {"nome": "Bia <b>", "usuario": "bia", "email": "bia@empresa.com.br", "senha": "senha-da-bia", "papel": "tecnico"})
+    assert "Bia &lt;b&gt;" in ler(url) and "Bia <b>" not in ler(url)
     bia = Servidor(INVENTARIO_FALSO)
     dela = bia.iniciar()
     post(dela + "entrar", {"usuario": "bia", "senha": "senha-da-bia"})
-    assert "Todos os ativos" in ler(dela) and "Contas da equipe" not in ler(dela)
-    for acao in ("conta-nova", "conta-mudar", "conta-trocar"):
-        assert recusa(dela + acao) == (401, "só o administrador pode fazer isso")
+    assert "Todos os ativos" in ler(dela) and "Nova conta da equipe" not in ler(dela) and "E-mail dos códigos" not in ler(dela)
+    for acao in SO_ADMIN:
+        assert recusa(dela + acao) == (403, "só o administrador pode fazer isso")
     assert "atual está errada" in recusa(dela + "conta-senha", {"atual": "x", "nova": "nova-senha-9"})[1]
     codigo = next(c["id"] for c in contas.listar() if c["usuario"] == "bia")
     post(url + "conta-mudar", {"id": codigo, "ativa": False})
@@ -302,4 +291,4 @@ def test_formularios_da_conta_acham_onde_escrever_o_recado():
     from pathlib import Path
     fontes = [Path("inventario") / n for n in ("visual.py", "telas.py")]
     script, telas = (f.read_text(encoding="utf-8") for f in fontes)
-    assert "closest('.cartao')" not in script and "class='item'><h3>Minha conta" in telas and "closest('.item, .cartao')" in script
+    assert "closest('.cartao')" not in script and "class='item'><h3>Senha" in telas and "closest('.item, .cartao')" in script

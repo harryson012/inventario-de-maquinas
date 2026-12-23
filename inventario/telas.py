@@ -40,26 +40,78 @@ em Configurações &gt; Aplicativos.</p>{nota}
 
 # ---------- login ----------
 
+def _nova(nome="nova", rotulo="Senha nova"):
+    return f"<input class='campo' type='password' name='{nome}' required minlength='{contas.MINIMO_SENHA}' placeholder='{rotulo}' aria-label='{rotulo}' autocomplete='new-password'>"
+
+
+ATUAL = "<input class='campo' type='password' name='atual' required placeholder='Senha atual' aria-label='Senha atual' autocomplete='current-password'>"
+
+
+def minha_conta(programa):
+    """E-mail e senha. Com o envio configurado, a senha só muda com o código que chega no e-mail."""
+    eu = programa["conta"]
+    cliente = eu["papel"] == contas.CLIENTE
+    setor = f"<input class='campo' name='setor' maxlength='80' value='{_e(eu['setor'])}' placeholder='Setor' aria-label='Setor'>" if cliente else ""
+    falta = "" if eu["email"] else "<p><b>Cadastre o seu e-mail.</b> Sem ele, não dá para receber o código se você esquecer a senha.</p>"
+    if eu["email"] and programa["envia"]:
+        senha = (f"<p>O código para trocar a senha chega em <b>{_e(eu['email'])}</b>.</p><button type='button' class='btn claro' data-acao='conta-codigo' data-mostra='f-codigo'>Enviar código</button>"
+                 f"<form class='linha' id='f-codigo' data-conta='conta-redefinir' hidden><input class='campo' name='codigo' required maxlength='30' inputmode='numeric' placeholder='Código do e-mail' aria-label='Código do e-mail' autocomplete='one-time-code'>{_nova()}<button class='btn'>Trocar senha</button></form>")
+    else:
+        senha = f"<form class='linha' data-conta='conta-senha'>{ATUAL}{_nova()}<button class='btn claro'>Trocar senha</button></form>"
+    quem = "" if cliente else f", usuário {_e(eu['usuario'])}, {contas.PAPEIS[eu['papel']].lower()}"
+    return f"""<section class='item'><h3>{'Seus dados' if cliente else 'Minha conta'}</h3><p><b>{_e(eu['nome'])}</b>{quem}</p>{falta}
+<form class='linha' data-conta='conta-dados'><input class='campo' type='email' name='email' required maxlength='120' value='{_e(eu['email'])}' placeholder='Seu e-mail' aria-label='Seu e-mail' autocomplete='email'>{setor}{ATUAL}<button class='btn claro'>Salvar</button></form><p class='recado' role='status'></p></section>
+<section class='item'><h3>Senha</h3>{senha}<p class='recado' role='status'></p></section>"""
+
+
+def _correio(programa):
+    from . import correio, senhas
+    c = programa["correio"]
+    atual = c or {"servico": "gmail", "de": "", "servidor": "", "porta": 587, "seguranca": "starttls", "usuario": ""}
+    try:
+        outro = senhas.quem_envia()
+    except RuntimeError:
+        outro = ""
+    if c and c["emprestada"]:
+        situacao = f"<p>Os códigos saem de <b>{_e(c['de'])}</b>, o mesmo e-mail configurado no Sistema de Chamados deste computador.</p>"
+    elif c:
+        situacao = f"<p>Os códigos saem de <b>{_e(c['de'])}</b>, por este computador. Ele precisa ficar ligado, com o Inventário aberto ou ao lado do relógio.</p>"
+    elif outro:
+        situacao = f"<p>Os códigos já saem pelo computador <b>{_e(outro)}</b>. Só configure aqui se quiser que este também envie.</p>"
+    else:
+        situacao = "<p><b>Ainda não configurado.</b> Sem isso, ninguém recebe o código para trocar a senha. Configure num computador que fica ligado, de preferência o do Sistema de Chamados.</p>"
+    apagar = "<button type='button' class='btn claro' data-acao='correio-apagar'>Parar de enviar por aqui</button>" if c and not c["emprestada"] else ""
+    return f"""<section class='item'><h3>E-mail dos códigos</h3>{situacao}
+<form data-conta='correio' id='f-correio'><div class='campos'><label>Serviço<select class='campo' name='servico'>{_opcoes({k: v[0] for k, v in correio.SERVICOS.items()}, atual['servico'])}</select></label>
+<label>E-mail que envia<input class='campo' type='email' name='de' required maxlength='120' value='{_e(atual['de'])}' autocomplete='off'></label>
+<label data-servico='outro'>Servidor<input class='campo' name='servidor' maxlength='250' value='{_e(atual['servidor'])}' placeholder='Ex.: smtp.suaempresa.com.br'></label><label data-servico='outro'>Porta<input class='campo' type='number' name='porta' min='1' max='65535' value='{atual['porta']}'></label>
+<label data-servico='outro'>Segurança<select class='campo' name='seguranca'>{_opcoes(correio.SEGURANCAS, atual['seguranca'])}</select></label><label data-servico='outro'>Usuário<input class='campo' name='usuario' maxlength='120' value='{_e(atual['usuario'])}' autocomplete='off'></label>
+<label>Senha do e-mail<input class='campo' type='password' name='senha' maxlength='200' autocomplete='new-password' placeholder='{'Vazia mantém a de agora' if c else ''}'></label></div>
+<p data-servico='gmail'>No Gmail, use uma <a href='https://myaccount.google.com/apppasswords' target='_blank' rel='noopener'>senha de app</a>, que o Google cria para contas com verificação em duas etapas. A senha normal da conta não funciona.</p>
+<p data-servico='microsoft'>O administrador do Microsoft 365 precisa permitir SMTP autenticado nesta caixa. A Microsoft está aposentando esse tipo de envio.</p>
+<div class='linha'><button class='btn'>Enviar teste e salvar</button>{apagar}</div></form><p class='recado' role='status'></p></section>"""
+
+
 def _contas(programa):
     eu = programa["conta"]
-    minha = f"""<section class='item'><h3>Minha conta</h3><p><b>{_e(eu['nome'])}</b>, usuário {_e(eu['usuario'])}, {contas.PAPEIS[eu['papel']].lower()}</p>
-<form class='linha' data-conta='conta-senha'><input class='campo' type='password' name='atual' required placeholder='Senha atual' aria-label='Senha atual' autocomplete='current-password'>
-<input class='campo' type='password' name='nova' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha nova' aria-label='Senha nova' autocomplete='new-password'><button class='btn claro'>Trocar senha</button></form><p class='recado' role='status'></p></section>"""
     if eu["papel"] != contas.ADMIN:
-        return minha
+        return minha_conta(programa)
     linhas = ""
     for c in programa["contas"]:
-        outro = contas.TECNICO if c["papel"] == contas.ADMIN else contas.ADMIN
+        papel = "".join(f"<option value='{p}'{' selected' if p == c['papel'] else ''}>{nome}</option>" for p, nome in contas.PAPEIS.items())
         botoes = "" if c["id"] == eu["id"] else (
-            f"<div class='linha'><button type='button' class='btn claro mini' data-mudar='{c['id']}' data-papel='{outro}'>Tornar {contas.PAPEIS[outro].lower()}</button>"
+            f"<div class='linha'><select class='campo' data-papel-de='{c['id']}' aria-label='Papel de {_e(c['nome'])}'>{papel}</select>"
             f"<button type='button' class='btn claro mini' data-mudar='{c['id']}' data-ativa='{'' if c['ativa'] else 'sim'}'>{'Desativar' if c['ativa'] else 'Ativar'}</button>"
-            f"<form class='linha' data-conta='conta-trocar'><input type='hidden' name='id' value='{c['id']}'><input class='campo' type='password' name='nova' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha nova' aria-label='Senha nova de {_e(c['nome'])}' autocomplete='new-password'>"
-            "<button class='btn claro mini'>Trocar senha</button></form></div>")
-        linhas += f"<li><div><b>{_e(c['nome'])}</b><small>{_e(c['usuario'])}, {contas.PAPEIS[c['papel']].lower()}{'' if c['ativa'] else ', desativada'}</small></div>{botoes}</li>"
-    return minha + f"""<section class='item'><h3>Contas da equipe</h3><p>As contas valem em todos os computadores com a mesma pasta da equipe. O técnico usa o programa inteiro; só o administrador cuida das contas.</p>
-<ul class='lista contas'>{linhas}</ul><form class='linha' style='margin-top:16px' data-conta='conta-nova'><input class='campo' name='nome' required maxlength='80' placeholder='Nome' aria-label='Nome da conta nova'>
-<input class='campo' name='usuario' required maxlength='40' autocapitalize='none' placeholder='Usuário' aria-label='Usuário da conta nova'><input class='campo' type='password' name='senha' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha provisória' aria-label='Senha da conta nova' autocomplete='new-password'>
-<select class='campo' name='papel' aria-label='Papel da conta nova'>{_opcoes({contas.TECNICO: 'Técnico', contas.ADMIN: 'Administrador'}, contas.TECNICO)}</select><button class='btn'>Criar conta</button></form><p class='recado' role='status'></p></section>"""
+            f"<button type='button' class='btn claro mini' data-excluir-conta='{c['id']}' aria-label='Excluir a conta de {_e(c['nome'])}'>Excluir</button>"
+            f"<form class='linha' data-conta='conta-trocar'><input type='hidden' name='id' value='{c['id']}'>{_nova(rotulo='Senha provisória')}<button class='btn claro mini'>Definir</button></form></div>")
+        contato = c["usuario"] + (f", {c['email']}" if c["email"] and c["email"] != c["usuario"] else "" if c["email"] else ", sem e-mail")
+        linhas += f"<li><div><b>{_e(c['nome'])}</b><small>{_e(contato)}</small><small>{contas.PAPEIS[c['papel']]}{', ' + _e(c['setor']) if c['setor'] else ''}{'' if c['ativa'] else ', desativada'}</small></div>{botoes}</li>"
+    return minha_conta(programa) + f"""<section class='item'><h3>Contas</h3><p>As contas valem em todos os computadores com a mesma pasta da equipe. O <b>cliente</b> abre chamados e só vê os dele. O <b>técnico</b> vê todos os chamados, fecha, edita e reabre, e cuida das máquinas. O <b>administrador</b> vê tudo e cuida das contas, do e-mail e da pasta.</p>
+<ul class='lista contas'>{linhas}</ul><p class='recado' role='status'></p></section>
+<section class='item'><h3>Nova conta da equipe</h3><p>O cliente cria a própria conta na tela de entrada.</p><form class='linha' data-conta='conta-nova'><input class='campo' name='nome' required maxlength='80' placeholder='Nome' aria-label='Nome da conta nova'>
+<input class='campo' type='email' name='email' required maxlength='120' placeholder='E-mail' aria-label='E-mail da conta nova' autocomplete='off'><input class='campo' name='usuario' required maxlength='40' autocapitalize='none' placeholder='Usuário' aria-label='Usuário da conta nova'>{_nova('senha', 'Senha provisória')}
+<select class='campo' name='papel' aria-label='Papel da conta nova'>{_opcoes({contas.TECNICO: 'Técnico', contas.ADMIN: 'Administrador'}, contas.TECNICO)}</select><button class='btn'>Criar conta</button></form><p class='recado' role='status'></p></section>
+{_correio(programa)}"""
 
 
 # ---------- Programas da equipe ----------
@@ -123,29 +175,33 @@ def lista_pedidos(lista):
         texto = f"{numero}{quando}"
         fim, nota = "", pedidos.avaliado(p)
         if nota:
-            fim = f"<small>Você deu nota {nota['nota']}. Obrigado.</small>" if nota.get("resolvido") else "<small>Você disse que não resolveu. A equipe foi avisada.</small>"
+            fim = f"<small>Você deu nota {nota['nota']}. Obrigado.</small><div class='linha'><button class='btn claro mini' data-avaliar='{_e(p['id'])}' data-resolvido=''>Reabrir</button></div>" if nota.get("resolvido") else "<small>Você disse que não resolveu. A equipe foi avisada.</small>"
         elif r.get("situacao") == pedidos.RESOLVIDO:
-            fim = f"<div class='linha'><button class='btn mini' data-avaliar='{_e(p['id'])}' data-resolvido='sim'>Resolveu</button><button class='btn claro mini' data-avaliar='{_e(p['id'])}' data-resolvido=''>Não resolveu</button></div>"
+            fim = f"<div class='linha'><button class='btn mini' data-avaliar='{_e(p['id'])}' data-resolvido='sim'>Resolveu</button><button class='btn claro mini' data-avaliar='{_e(p['id'])}' data-resolvido=''>Não resolveu, reabrir</button></div>"
         itens += f"<div class='pedido'><b>{_e(resumo)}</b>{_andamento(r.get('situacao'))}<p class='situacao'>{_e(situacao)}</p>{solucao}<small>{_e(texto[:1].upper() + texto[1:])}</small>{fim}</div>"
     return itens
 
 
 def ajuda(programa, inv):
     este = programa["este"] or {}
-    nome, setor = pedidos.quem(este.get("responsavel"), este.get("setor"))
+    eu = programa["conta"]
+    cliente = eu["papel"] == contas.CLIENTE
+    nome, setor = (eu["nome"], eu["setor"]) if cliente else pedidos.quem(este.get("responsavel"), este.get("setor"))
     achados = "; ".join([*alertas(inv), *_previsoes(inv), *filter(None, [garantia_acabando(programa["este"])])]) or "nenhum encontrado"
+    escolha = "" if cliente else "Escolha a pasta em Ajustes."
     aviso = "" if programa["config"]["pasta_equipe"] else (
-        f"<div class='aviso duvida'>{icone('alerta')}<span>Sem a pasta da equipe, o pedido só chega ao Sistema de Chamados deste computador. Escolha a pasta em Ajustes.</span></div>")
+        f"<div class='aviso duvida'>{icone('alerta')}<span>Sem a pasta da equipe, o pedido só chega ao Sistema de Chamados deste computador. {escolha}</span></div>")
     m = inv["maquina"]
-    return _topo("Pedir ajuda", "O pedido chega para a equipe de TI como um chamado, e a resposta aparece nesta tela.") + aviso + f"""<div class='duas'>
+    topo = _topo(f"Olá, {eu['nome'].split(' ')[0]}", "Abra um chamado, acompanhe a resposta da equipe e reabra o que não ficou resolvido.") if cliente else _topo("Pedir ajuda", "O pedido chega para a equipe de TI como um chamado, e a resposta aparece nesta tela.")
+    return topo + aviso + f"""<div class='duas'>
 <section class='cartao pedir'><h3>O que está acontecendo?</h3><form id='form-ajuda'>
 <label><textarea class='campo' id='p-descricao' required minlength='3' maxlength='5000' aria-label='O que está acontecendo?' placeholder='Ex.: a impressora da recepção não imprime desde hoje cedo'></textarea></label>
 <div class='linha'><button type='button' class='btn claro' id='escolher-print'>Anexar um print</button><button type='button' class='btn claro' id='tirar-print' hidden>Tirar o print</button><span>Ou aperte Ctrl+V para colar</span>
 <input type='file' id='p-print' accept='image/png,image/jpeg' hidden></div><img id='ver-print' alt='Print que vai junto com o pedido' hidden>
-<div class='campos' style='margin-top:16px'><label>Seu nome<input class='campo' id='p-nome' required maxlength='120' value='{_e(nome)}'></label><label>Setor<input class='campo' id='p-setor' maxlength='120' value='{_e(setor)}'></label></div>
+<div class='campos' style='margin-top:16px'><label>Seu nome<input class='campo' id='p-nome' required maxlength='120' value='{_e(nome)}'{' readonly' if cliente else ''}></label><label>Setor<input class='campo' id='p-setor' maxlength='120' value='{_e(setor)}'></label></div>
 <label class='marcar'><input type='checkbox' id='p-urgente'><span>Não consigo trabalhar por causa disso<small>Marca o chamado como prioridade alta</small></span></label>
-<button class='btn' id='enviar-pedido'>Enviar pedido</button><p class='recado' id='r-ajuda' role='status'></p></form></section>
-<div><section class='cartao'><h3>Seus pedidos</h3><div id='pedidos'>{lista_pedidos(programa['pedidos'])}</div></section>
+<button class='btn' id='enviar-pedido'>{'Abrir chamado' if cliente else 'Enviar pedido'}</button><p class='recado' id='r-ajuda' role='status'></p></form></section>
+<div><section class='cartao'><h3>{'Seus chamados' if cliente else 'Pedidos deste computador'}</h3><div id='pedidos'>{lista_pedidos(programa['pedidos'])}</div></section>
 <section class='cartao' style='margin-top:22px'><h3>Vai junto com o pedido</h3><dl><dt>Computador</dt><dd>{_e(inv['sistema']['maquina'])}, {_e(m['fabricante'])} {_e(m['modelo'])}</dd><dt>Problemas</dt><dd>{_e(achados)}</dd></dl></section></div></div>"""
 
 
@@ -301,6 +357,7 @@ def ajustes(programa):
     if not programa["loja"]:
         inicio += f"""<label class='marcar' style='margin:12px 0 0'><input type='checkbox' id='atualizar-sozinho'{marcado('atualizar_sozinho')}{'' if programa['instalado'] else ' disabled'}>
 Atualizar sozinho quando a janela estiver fechada</label>"""
+    trancada = "" if programa["conta"]["papel"] == contas.ADMIN else " disabled"
     return _topo("Ajustes", "A equipe divide as contas e a pasta. O resto vale só para você neste computador.") + f"""<div class='ajustes'><h2>Este computador</h2><div class='folhas'>
 <section class='item'><h3>Cor do programa</h3><div class='cores'>{cores}</div>
 <div class='linha' style='margin-top:18px'><label for='modo' style='font-weight:700'>Modo</label>
@@ -313,9 +370,9 @@ Para remover, use Configurações &gt; Aplicativos.
 <h2>Equipe</h2><div class='folhas'>{_contas(programa)}
 <section class='item'><h3>Pasta da equipe</h3>
 <p>Escolha uma pasta que todos os computadores acessem, na rede ou no OneDrive. Cada computador com o programa grava o seu modelo ali,
-e a aba Ativos soma todos. Deixe vazio para usar só este computador.</p>
-<div class='linha'><input class='campo' id='pasta' value='{_e(equipe)}' placeholder='Ex.: \\\\servidor\\inventario' aria-label='Pasta da equipe'>
-<button class='btn' id='salvar-pasta'>Usar esta pasta</button>{distribuir}</div><p class='recado' id='r-pasta' role='status'></p></section>
+e a aba Ativos soma todos. Deixe vazio para usar só este computador.{' Só o administrador troca a pasta.' if trancada else ''}</p>
+<div class='linha'><input class='campo' id='pasta' value='{_e(equipe)}' placeholder='Ex.: \\\\servidor\\inventario' aria-label='Pasta da equipe'{trancada}>
+<button class='btn' id='salvar-pasta'{trancada}>Usar esta pasta</button>{distribuir}</div><p class='recado' id='r-pasta' role='status'></p></section>
 <section class='item'><h3>Sistema de chamados</h3>
 <p>Envia as máquinas da aba Ativos para o <a href='https://github.com/harryson012/sistema-de-chamados' target='_blank' rel='noopener' style='color:inherit'>Sistema de Chamados</a>,
 com os problemas de cada uma. Lá, um clique abre o chamado já preenchido. Se ele está neste computador, a lista chega sozinha.

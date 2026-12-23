@@ -19,7 +19,7 @@ def post(url, dados=None, **cabecalhos):
 def logado(*args, **opcoes):
     """Servidor com um administrador conectado."""
     s = Servidor(*args, **opcoes)
-    s.sessao = contas.entrar(contas.criar("Harry", "harry", "segredo-123", contas.ADMIN)[0]["id"])
+    s.sessao = contas.entrar(contas.criar("Harry", "harry", "segredo-123", contas.ADMIN)["id"])
     return s
 
 

@@ -66,7 +66,7 @@ try:
     esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
     html = urllib.request.urlopen(url).read().decode()
     assert "Crie a sua conta" in html and "id='v-ativos'" not in html  # nada aparece antes do login
-    post(url + "criar", {"nome": "Harry", "usuario": "harry", "senha": "teste-da-loja", "repetir": "teste-da-loja"})
+    post(url + "criar", {"nome": "Harry", "usuario": "harry", "email": "harry@empresa.com.br", "senha": "teste-da-loja", "repetir": "teste-da-loja"})
     post(url + "entrar", {"usuario": "harry", "senha": "teste-da-loja", "lembrar": True})  # a janela fecha no meio do teste
     html = urllib.request.urlopen(url).read().decode()
     assert "id='v-ativos'" in html and "class='btn mini ferramenta'" not in html and 'id="b-atualizar" hidden' in html

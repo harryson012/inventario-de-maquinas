@@ -39,6 +39,10 @@ def test_toda_tela_tem_um_titulo_que_o_programa_reconhece(monkeypatch, tmp_path)
     from tests.test_relatorio import INVENTARIO_FALSO
     inv = dict(INVENTARIO_FALSO, sistema=dict(INVENTARIO_FALSO["sistema"], maquina=socket.gethostname()))
     porta = Servidor(inv)
-    paginas = [porta.pagina(), porta.pagina(ajuda=True), Servidor().pagina(ajuda=True), Servidor(perguntar_instalar=True).pagina(), logado(inv).pagina()]
+    paginas = [porta.pagina(), Servidor(perguntar_instalar=True).pagina(), logado(inv).pagina()]
+    ana = {"nome": "Ana", "email": "ana@empresa.com.br", "senha": "segredo-123", "repetir": "segredo-123"}
+    for de_cliente in (porta, Servidor()):  # com a máquina lida e ainda lendo
+        de_cliente.cadastrar(dict(ana, email=f"ana{len(paginas)}@empresa.com.br"))
+        paginas.append(de_cliente.pagina())
     for p in paginas:
         assert re.search("<title>(.*?)</title>", p)[1] in janelas.titulos()

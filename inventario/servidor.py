@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import ativos, atualizar, chamados, coleta, config, contas, drivers, enviar, espaco, etiqueta, fabricantes, estoque, historico, instalar, instalar_drivers, janelas, licencas, loja, pedidos, programas, telas, telas_entrar, termo
+from . import ativos, atualizar, chamados, coleta, config, contas, correio, drivers, enviar, espaco, etiqueta, fabricantes, estoque, fila, historico, instalar, instalar_drivers, janelas, licencas, loja, pedidos, programas, senhas, telas, telas_chamados, telas_entrar, termo
 from .bandeja import Bandeja
 from .painel import dos_ativos, gerar_painel
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
@@ -30,17 +31,23 @@ LEITURA_VELHA = 30 * 60    # segundos: ao abrir a janela depois disso, lê a má
 ENTRE_ATIVOS = 3600        # segundos entre uma atualização da lista de ativos e outra, com a janela fechada
 ENTRE_BUSCAS = 6 * 3600    # segundos entre uma procura de versão nova e outra
 ESPERA_AVISO = 1    # segundos sem janela até avisar que o programa continua aberto
+ENTRE_RECADOS = 3   # segundos entre uma olhada e outra em quem pediu código de senha, no computador que envia os e-mails
 ENTRE_PEDIDOS = 30  # segundos entre uma olhada nas respostas da equipe e outra
 ESPERA_FECHAR = 8   # segundos sem janela até o programa fechar (recarregar a página leva menos que isso)
 
-# Só com login. O resto (Painel, Drivers, Discos, Pedir ajuda) é de quem usa o computador.
-# O que funciona sem conta: a própria porta, pedir ajuda, e o que o programa precisa para instalar, atualizar e saber se está aberto.
-SEM_LOGIN = {"entrar", "criar", "recuperar", "pedir", "pedidos", "avaliar", "coleta", "config", "instalar", "so-abrir", "sair", "versao", "atualizar", "progresso"}
-SO_ADMIN = {"conta-nova", "conta-mudar", "conta-trocar"}
+# O que funciona sem conta: a própria porta e o que o programa precisa para instalar, atualizar e saber se está aberto.
+SEM_LOGIN = {"entrar", "criar", "cadastrar", "esqueci", "redefinir", "coleta", "config", "instalar", "so-abrir", "sair", "versao", "atualizar", "progresso"}
+# Tudo o que o cliente alcança: pedir ajuda, ver e reabrir o que é dele, e a própria conta.
+DO_CLIENTE = {"pedir", "pedidos", "avaliar", "conta-sair", "conta-senha", "conta-codigo", "conta-redefinir", "conta-dados"}
+SO_ADMIN = {"conta-nova", "conta-mudar", "conta-trocar", "conta-excluir", "correio", "correio-apagar", "pasta"}
 PAGINAS_COM_LOGIN = {"painel.html", "ativos.xlsx", "termo.pdf", "etiquetas.pdf", "print.png"}
 
 
 class SemLogin(Exception):
+    pass
+
+
+class SemPermissao(Exception):
     pass
 
 
@@ -63,6 +70,7 @@ class Servidor:
         self.estado_drivers = self.estado_ferramenta = {"fase": "fim"}
         self.trava = threading.Lock()
         self.trava_pedidos = threading.Lock()
+        self.trava_recados = threading.Lock()
         self.instalando = False  # drivers ou ferramenta em instalação: não pode fechar no meio
         self.janelas = 0
         self.sem_janela_desde = time.monotonic() + ESPERA_ABRIR - ESPERA_FECHAR
@@ -96,9 +104,12 @@ class Servidor:
             self.bandeja.mostrar()
         tentativas = 20 if self.em_fundo else 1  # ao ligar o Windows, a rede demora um pouco
         proximos_ativos = time.monotonic() + (0 if self.em_fundo else ENTRE_ATIVOS)
-        proxima_busca, proximos_pedidos = time.monotonic() + 60, time.monotonic() + 5
+        proxima_busca, proximos_pedidos, proximos_recados = time.monotonic() + 60, time.monotonic() + 5, 0
         while not self.fim.wait(1):
             ocupado = self.estado["fase"] in ("baixando", "pronto") or self.instalando
+            if time.monotonic() > proximos_recados:
+                proximos_recados = time.monotonic() + ENTRE_RECADOS
+                threading.Thread(target=self._enviar_codigos, daemon=True).start()
             if time.monotonic() > proximos_pedidos:
                 proximos_pedidos = time.monotonic() + ENTRE_PEDIDOS
                 threading.Thread(target=self._avisar_respostas, daemon=True).start()
@@ -133,6 +144,16 @@ class Servidor:
                 texto += " A instalação continua."
             self.bandeja.avisar("O Inventário de Máquinas ainda está aberto",
                                 texto + "\nClique no ícone para abrir. Para sair de vez: botão direito no ícone > Sair.")
+
+    def _enviar_codigos(self):
+        """Se o e-mail está configurado aqui, manda os códigos de senha que os outros computadores pediram."""
+        if self.trava_recados.acquire(blocking=False):
+            try:
+                senhas.atender()
+            except (OSError, RuntimeError):
+                pass  # pasta da equipe fora do ar
+            finally:
+                self.trava_recados.release()
 
     def _avisar_respostas(self):
         """Avisa quando a equipe recebe, atende ou resolve um pedido de ajuda feito neste computador."""
@@ -195,33 +216,41 @@ class Servidor:
         except (OSError, RuntimeError):
             pass  # pasta da equipe fora do ar
 
-    def pagina(self, ajuda=False):
-        """Sem conta, só a porta e o pedido de ajuda. A leitura da máquina começa mesmo assim, para não esperar depois."""
+    def pagina(self):
+        """Sem conta, só a porta. A leitura da máquina começa mesmo assim, para não esperar depois."""
         preferencias = config.carregar()
         if self.perguntar_instalar:
             return telas.instalacao(preferencias, instalar.exe_instalado().exists(), preferencias["pasta_equipe"])
         if self.ler_ao_abrir:
             self._ler_se_precisar()
-        programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(), "pedidos": pedidos.meus()[0],
+        programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(), "pedidos": [],
                     "instalado": instalar.esta_instalado(), "no_exe": instalar.no_exe(),
-                    "loja": loja.na_loja(), "conta": None, "contas": [], "tem_conta": True, "erro_contas": ""}
+                    "loja": loja.na_loja(), "conta": None, "contas": [], "tem_conta": True, "erro_contas": "", "envia": senhas.disponivel()}
         try:
-            programa["conta"], programa["contas"] = self.conta(), contas.listar()
-            programa["tem_conta"] = bool(programa["contas"])
+            programa["conta"], programa["contas"], programa["tem_conta"] = self.conta(), contas.listar(), contas.tem_conta()
         except (OSError, RuntimeError) as erro:
             programa["erro_contas"] = str(erro)
-        if not programa["conta"] and not ajuda:
+        eu = programa["conta"]
+        if not eu:
             return telas_entrar.pagina_entrar(programa)
+        cliente = eu["papel"] == contas.CLIENTE
+        if cliente:
+            programa["contas"] = []
         if self.inv is None:
-            return telas_entrar.pagina_ajuda(programa, None) if ajuda else telas.abertura(preferencias)
+            return telas_entrar.pagina_cliente(programa, None) if cliente else telas.abertura(preferencias)
+        programa["pedidos"] = pedidos.da_conta(eu["id"]) if cliente else pedidos.meus()[0]
         try:
             programa["ativos"] = ativos.ler_todos()
         except (OSError, RuntimeError) as erro:
             programa["erro_ativos"] = str(erro)
         codigo = ativos.codigo_deste(self.inv)
         programa["este"] = next((a for a in programa["ativos"] if a["id"] == codigo), None)
-        if ajuda:
-            return telas_entrar.pagina_ajuda(dict(programa, ativos=[]), self.inv)
+        if cliente:
+            return telas_entrar.pagina_cliente(dict(programa, ativos=[]), self.inv)
+        try:
+            programa["fila"], programa["correio"] = fila.ler(), correio.ler()
+        except (OSError, RuntimeError) as erro:
+            programa["fila"], programa["correio"] = {"lista": [], "categorias": [], "achou": False, "erro": str(erro)}, None
         pagina = gerar_html(self.inv, programa)
         self.inv.pop("atualizado_de", None)  # as novidades aparecem uma vez só
         return pagina
@@ -243,37 +272,70 @@ class Servidor:
     def conta(self):
         return contas.da_sessao(self.sessao)
 
-    def exigir_conta(self, admin=False):
+    def exigir_conta(self, rota=""):
+        """A conta conectada, se ela pode usar essa rota."""
         conta = self.conta()
         if not conta:
             raise SemLogin("entre com a sua conta")
-        if admin and conta["papel"] != contas.ADMIN:
-            raise SemLogin("só o administrador pode fazer isso")
+        if conta["papel"] == contas.CLIENTE and rota not in DO_CLIENTE:
+            raise SemPermissao("a sua conta é de cliente e só cuida dos seus chamados")
+        if rota in SO_ADMIN and conta["papel"] != contas.ADMIN:
+            raise SemPermissao("só o administrador pode fazer isso")
         return conta
 
     def entrar(self, dados):
         self.sessao = contas.entrar(contas.conferir_acesso(dados.get("usuario"), dados.get("senha"))["id"], bool(dados.get("lembrar")))
         return {"ok": True}
 
-    def criar_primeira(self, dados):
+    @staticmethod
+    def _iguais(dados):
         if dados.get("senha") != dados.get("repetir"):
             raise ValueError("as duas senhas estão diferentes")
-        conta, codigo = contas.criar(dados.get("nome"), dados.get("usuario"), dados.get("senha"), contas.ADMIN, primeira=True)
-        self.sessao = contas.entrar(conta["id"])
-        return {"codigo": codigo}
 
-    def recuperar_conta(self, dados):
-        conta, codigo = contas.recuperar(dados.get("usuario"), dados.get("codigo"), dados.get("senha"))
+    def criar_primeira(self, dados):
+        self._iguais(dados)
+        conta = contas.criar(dados.get("nome"), dados.get("usuario"), dados.get("senha"), contas.ADMIN, primeira=True, email=dados.get("email"))
         self.sessao = contas.entrar(conta["id"])
-        return {"codigo": codigo}
+        return {"ok": True}
+
+    def cadastrar(self, dados):
+        """Qualquer pessoa cria a própria conta, e ela é sempre de cliente. Quem muda o papel é o administrador."""
+        if not contas.tem_conta():
+            raise RuntimeError("primeiro, o administrador precisa criar a conta dele")
+        self._iguais(dados)
+        conta = contas.criar(dados.get("nome"), "", dados.get("senha"), contas.CLIENTE, email=dados.get("email"), setor=dados.get("setor"))
+        self.sessao = contas.entrar(conta["id"])
+        return {"ok": True}
+
+    def esqueci(self, dados):
+        senhas.pedir(dados.get("usuario"))
+        return {"enviado": True}
+
+    def redefinir(self, dados):
+        self.sessao = contas.entrar(contas.usar_codigo(dados.get("usuario"), dados.get("codigo"), dados.get("senha"))["id"])
+        return {"ok": True}
 
     def sair_da_conta(self, _dados):
         antes, self.sessao = self.sessao, ""
         contas.sair(antes)
         return {"ok": True}
 
+    def codigo_para_mim(self, _dados):
+        eu = self.conta()
+        if not eu["email"]:
+            raise ValueError("cadastre o seu e-mail primeiro")
+        senhas.pedir(eu["email"])
+        return {"recado": f"Código enviado para {eu['email']}. Ele vale por {contas.VALE_MINUTOS} minutos.", "manter": True}
+
+    def redefinir_minha(self, dados):
+        contas.usar_codigo(self.conta()["usuario"], dados.get("codigo"), dados.get("nova"), manter=self.sessao)
+        return {"recado": "Senha trocada."}
+
     def mudar_minha_senha(self, dados):
-        eu = self.exigir_conta()
+        """Com a senha atual: vale enquanto não dá para mandar o código por e-mail."""
+        eu = self.conta()
+        if eu["email"] and senhas.disponivel():
+            raise ValueError("use o código que vai para o seu e-mail")
         try:
             contas.conferir_acesso(eu["usuario"], dados.get("atual"))
         except contas.Bloqueado:
@@ -283,9 +345,21 @@ class Servidor:
         contas.trocar_senha(eu["id"], dados.get("nova"), manter=self.sessao)
         return {"recado": "Senha trocada."}
 
+    def mudar_meus_dados(self, dados):
+        """O e-mail recebe o código de senha, então mudar pede a senha atual."""
+        eu = self.conta()
+        try:
+            contas.conferir_acesso(eu["usuario"], dados.get("atual"))
+        except contas.Bloqueado:
+            raise
+        except ValueError:
+            raise ValueError("a senha atual está errada") from None
+        contas.mudar_dados(eu["id"], dados.get("email"), dados.get("setor"))
+        return {"ok": True}
+
     def nova_conta(self, dados):
-        conta, codigo = contas.criar(dados.get("nome"), dados.get("usuario"), dados.get("senha"), dados.get("papel"))
-        return {"codigo": codigo, "de": conta["nome"]}
+        contas.criar(dados.get("nome"), dados.get("usuario"), dados.get("senha"), dados.get("papel"), email=dados.get("email"))
+        return {"ok": True}
 
     def mudar_conta(self, dados):
         contas.mudar(dados.get("id"), dados.get("papel"), dados.get("ativa"))
@@ -293,8 +367,39 @@ class Servidor:
 
     def trocar_senha_de(self, dados):
         contas.trocar_senha(dados.get("id"), dados.get("nova"))
-        nome = next(c["nome"] for c in contas.listar() if c["id"] == dados.get("id"))
-        return {"codigo": contas.novo_codigo(dados.get("id")), "de": nome}
+        return {"recado": "Senha trocada."}
+
+    def excluir_conta(self, dados):
+        contas.excluir(dados.get("id"), self.conta()["id"])
+        return {"ok": True}
+
+    def salvar_correio(self, dados):
+        """Só guarda depois que o teste sai de verdade."""
+        novo = correio.montar(dados)
+        correio.mandar_teste(self.conta()["email"] or novo["de"], novo)
+        correio.salvar(novo)
+        senhas.anunciar(socket.gethostname())
+        return {"ok": True}
+
+    def apagar_correio(self, _dados):
+        correio.apagar()
+        if not correio.configurado() and senhas.quem_envia() == socket.gethostname():
+            senhas.anunciar("")
+        return {"ok": True}
+
+    # ---------- chamados da equipe ----------
+
+    def ver_fila(self, _dados):
+        return {"lista": telas_chamados.lista(fila.ler())}
+
+    def fechar_chamado(self, dados):
+        return fila.fechar(dados, self.conta()["nome"])
+
+    def editar_chamado(self, dados):
+        return fila.editar(dados, self.conta()["nome"])
+
+    def reabrir_chamado(self, dados):
+        return fila.reabrir(dados, self.conta()["nome"])
 
     # ---------- programas da equipe e espaço em disco ----------
 
@@ -405,13 +510,15 @@ class Servidor:
     def pedir_ajuda(self, dados):
         if self.inv is None:
             raise RuntimeError("espere a leitura da máquina terminar")
-        return pedidos.enviar(dados, ativos.codigo_deste(self.inv), self.inv["sistema"]["maquina"])
+        return pedidos.enviar(dados, ativos.codigo_deste(self.inv), self.inv["sistema"]["maquina"], self.conta())
 
     def avaliar_pedido(self, dados):
-        return pedidos.avaliar(dados.get("id"), dados)
+        eu = self.conta()
+        return pedidos.avaliar(dados.get("id"), dados, eu["id"] if eu["papel"] == contas.CLIENTE else None)
 
     def ver_pedidos(self, _dados):
-        return {"lista": telas.lista_pedidos(pedidos.meus()[0])}
+        eu = self.conta()
+        return {"lista": telas.lista_pedidos(pedidos.da_conta(eu["id"]) if eu["papel"] == contas.CLIENTE else pedidos.meus()[0])}
 
     def abrir_no_windows(self, dados):
         """Telas do Windows que resolvem um problema. Só estas: o endereço nunca vem da página."""
@@ -444,6 +551,8 @@ class Servidor:
 
     def escolher_pasta(self, dados):
         contas.trocar_pasta(lambda: ativos.escolher_pasta(dados.get("caminho")))
+        if correio.configurado() and not senhas.quem_envia():
+            senhas.anunciar(socket.gethostname())
         if self.inv:
             ativos.registrar_este_computador(self.inv)
         self._enviar_sozinho()
@@ -613,8 +722,9 @@ class Servidor:
                  "ferramenta-estado": self.ver_ferramenta, "pedir": self.pedir_ajuda, "pedidos": self.ver_pedidos, "abrir": self.abrir_no_windows,
                  "versao": self.versao, "atualizar": self.atualizar, "progresso": self.progresso,
                  "print": self.tirar_print, "relatorio": self.enviar_relatorio,
-                 "entrar": self.entrar, "criar": self.criar_primeira, "recuperar": self.recuperar_conta, "conta-sair": self.sair_da_conta, "conta-senha": self.mudar_minha_senha,
-                 "conta-nova": self.nova_conta, "conta-mudar": self.mudar_conta, "conta-trocar": self.trocar_senha_de, "avaliar": self.avaliar_pedido,
+                 "entrar": self.entrar, "criar": self.criar_primeira, "cadastrar": self.cadastrar, "esqueci": self.esqueci, "redefinir": self.redefinir, "conta-sair": self.sair_da_conta, "conta-senha": self.mudar_minha_senha,
+                 "conta-nova": self.nova_conta, "conta-mudar": self.mudar_conta, "conta-trocar": self.trocar_senha_de, "conta-excluir": self.excluir_conta, "conta-codigo": self.codigo_para_mim, "conta-redefinir": self.redefinir_minha, "conta-dados": self.mudar_meus_dados,
+                 "correio": self.salvar_correio, "correio-apagar": self.apagar_correio, "fila": self.ver_fila, "fila-fechar": self.fechar_chamado, "fila-editar": self.editar_chamado, "fila-reabrir": self.reabrir_chamado, "avaliar": self.avaliar_pedido,
                  "programas-equipe": self.programas_equipe, "programa-quem": self.programa_quem, "programa-permitir": self.programa_permitir,
                  "peca": self.salvar_peca, "peca-arquivar": self.arquivar_peca, "movimento": self.movimentar_peca, "servico": self.anotar_servico, "manutencao": self.ver_manutencao,
                  "licenca": self.salvar_licenca, "licenca-excluir": self.excluir_licenca, "espaco": self.medir_espaco, "espaco-estado": self.ver_espaco, "limpar": self.limpar_temporarios, "lixeira": self.esvaziar_lixeira}
@@ -653,10 +763,10 @@ class Servidor:
                 if rota in PAGINAS_COM_LOGIN:
                     try:
                         servidor.exigir_conta()
-                    except (OSError, RuntimeError, SemLogin) as erro:
+                    except (OSError, RuntimeError, SemLogin, SemPermissao) as erro:
                         return self._responder(f"Não deu para abrir: {erro}.".encode(), "text/plain; charset=utf-8", 401)
                 if rota == "":
-                    self._responder(servidor.pagina(ajuda=self.path.endswith("?ajuda")).encode("utf-8"), "text/html; charset=utf-8")
+                    self._responder(servidor.pagina().encode("utf-8"), "text/html; charset=utf-8")
                 elif rota == "vivo":
                     self._acompanhar_janela()
                 elif rota == "painel.html":
@@ -722,10 +832,12 @@ class Servidor:
                     return self._responder(b"{}", codigo=404)
                 try:
                     if rota not in SEM_LOGIN:
-                        servidor.exigir_conta(rota in SO_ADMIN)
+                        servidor.exigir_conta(rota)
                     resposta, codigo = acao(json.loads(enviado or b"{}")), 200
                 except SemLogin as erro:
                     resposta, codigo = {"erro": str(erro)}, 401
+                except SemPermissao as erro:
+                    resposta, codigo = {"erro": str(erro)}, 403
                 except Exception as erro:
                     resposta, codigo = {"erro": str(erro)}, 500
                 self._responder(json.dumps(resposta).encode(), codigo=codigo)

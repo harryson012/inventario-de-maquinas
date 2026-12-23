@@ -1,14 +1,16 @@
-"""Contas de quem cuida do inventário: senha protegida com scrypt, sessão e código de recuperação.
+"""Contas de quem usa o programa: senha protegida com scrypt, sessão e código de senha enviado por e-mail.
 
-As contas ficam num arquivo na pasta da equipe, e valem em todos os computadores que usam a mesma pasta.
-A primeira é a do administrador, que cadastra as outras. Nenhuma senha, código ou sessão é guardada de
-forma que dê para ler de volta. O login fecha as telas do programa; quem consegue abrir a pasta da equipe
-pelo Windows continua alcançando os arquivos, e por isso o acesso à pasta também precisa ser limitado.
+Três papéis: o cliente abre chamados e só vê os dele, o técnico cuida dos chamados e das máquinas, e o administrador
+vê tudo e cuida das contas. Elas ficam na pasta da equipe e valem em todos os computadores que usam a mesma pasta.
+Nenhuma senha, código ou sessão é guardada de forma que dê para ler de volta. O login fecha as telas do programa; quem
+consegue abrir a pasta da equipe pelo Windows continua alcançando os arquivos, e por isso o acesso a ela também
+precisa ser limitado.
 """
 
 import base64
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import threading
@@ -17,18 +19,71 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import config
+from . import config, correio
 
-ADMIN, TECNICO = "admin", "tecnico"
-PAPEIS = {ADMIN: "Administrador", TECNICO: "Técnico"}
+ADMIN, TECNICO, CLIENTE = "admin", "tecnico", "cliente"
+PAPEIS = {ADMIN: "Administrador", TECNICO: "Técnico", CLIENTE: "Cliente"}
 MINIMO_SENHA = 8
 DIAS_LEMBRADO, HORAS_SESSAO = 30, 12
 MAXIMO_SESSOES = 20  # por conta: uma em cada computador que ela usa
 ARQUIVO = "contas.json"
+CLIENTES = "clientes.json"  # separado: até a 2.2.0 o programa apagaria contas de um papel que não conhece
+VALE_MINUTOS, MAXIMO_ERROS = 15, 5  # do código que vai por e-mail
+ENTRE_ENVIOS, ENVIOS_POR_HORA = 60, 5  # segundos entre um código e outro, por conta
 COPIA = "contas-da-equipe.json"  # para entrar mesmo com a rede fora do ar
 SESSAO = "sessao-da-conta.json"
 OBVIAS = {"12345678", "123456789", "1234567890", "senha123", "password", "qwertyui", "11111111", "00000000", "admin123", "87654321"}
-trava = threading.RLock()
+
+
+class Trava:
+    """Uma mudança por vez, também entre computadores: quem vai gravar cria um arquivo ao lado das contas."""
+    PRESA, DESISTE = 8, 15  # segundos: até valer como esquecida por quem caiu no meio, e até desistir
+
+    def __init__(self):
+        self.aqui, self.voltas, self.arquivo = threading.RLock(), 0, None
+
+    def __enter__(self):
+        self.aqui.acquire()
+        self.voltas += 1
+        if self.voltas == 1:
+            try:
+                self.arquivo = self._pegar()
+            except BaseException:
+                self.voltas -= 1
+                self.aqui.release()
+                raise
+
+    def __exit__(self, *_):
+        self.voltas -= 1
+        if not self.voltas and self.arquivo:
+            self.arquivo.unlink(missing_ok=True)
+            self.arquivo = None
+        self.aqui.release()
+
+    def _pegar(self):
+        arquivo, comeco, visto = _caminho().with_name("contas.trava"), time.monotonic(), (None, 0)
+        while True:
+            try:
+                os.close(os.open(arquivo, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return arquivo
+            except FileNotFoundError:
+                return None  # a pasta sumiu: quem for gravar avisa
+            except (FileExistsError, PermissionError):  # no Windows, um arquivo sendo apagado responde "sem permissão"
+                try:
+                    marca = arquivo.stat().st_mtime_ns
+                except OSError:
+                    marca = None
+                agora = time.monotonic()
+                if marca != visto[0]:
+                    visto = (marca, agora)
+                elif marca and agora - visto[1] > self.PRESA:
+                    arquivo.unlink(missing_ok=True)
+                if agora - comeco > self.DESISTE:
+                    raise RuntimeError("não deu para gravar na pasta da equipe. Confira a rede e a permissão, e tente de novo") from None
+                time.sleep(0.05)
+
+
+trava = Trava()
 
 
 # ---------- senha ----------
@@ -60,16 +115,6 @@ def validar_senha(senha, usuario=""):
         raise ValueError("a senha é longa demais")
     if senha.lower() in OBVIAS or len(set(senha)) < 3 or (usuario and senha.lower() == usuario):
         raise ValueError("essa senha é fácil de adivinhar. Escolha outra")
-
-
-def _novo_codigo():
-    """Vinte letras e números sem os que se confundem, em quatro grupos."""
-    letras = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(20))
-    return "-".join(letras[i:i + 5] for i in range(0, 20, 5))
-
-
-def _limpar_codigo(codigo):
-    return re.sub(r"[^A-Z0-9]", "", str(codigo).upper())
 
 
 # ---------- tentativas ----------
@@ -107,6 +152,10 @@ class Bloqueado(ValueError):
     pass
 
 
+class MuitosCodigos(ValueError):
+    pass
+
+
 def _barrar(*chaves):
     falta = tentativas.espera(*chaves)
     if falta:
@@ -133,12 +182,16 @@ def _ler():
         if salvo.get("de") == equipe:
             return [c for c in salvo.get("contas") or [] if _valida(c)]
         raise RuntimeError("a pasta da equipe não está acessível, e é nela que ficam as contas")
-    if not caminho.is_file():
-        return []
-    dados = config.ler_json(caminho)
-    if not isinstance(dados.get("contas"), list):  # estragado: não pode virar "crie a primeira conta"
-        raise RuntimeError(f"o arquivo das contas não abre: {caminho}")
-    contas = [c for c in dados["contas"] if _valida(c)]
+    contas = {}
+    for arquivo in (caminho, caminho.with_name(CLIENTES)):
+        if not arquivo.is_file():
+            continue
+        dados = config.ler_json(arquivo)
+        if not isinstance(dados.get("contas"), list):  # estragado: não pode virar "crie a primeira conta"
+            raise RuntimeError(f"o arquivo das contas não abre: {arquivo}")
+        for c in filter(_valida, dados["contas"]):
+            contas.setdefault(c["id"], c)
+    contas = list(contas.values())
     if equipe:
         nova = {"de": equipe, "contas": contas}
         if config.ler_json(copia) != nova:
@@ -150,7 +203,13 @@ def _gravar(contas):
     equipe = config.carregar()["pasta_equipe"]
     if equipe and not Path(equipe).is_dir():
         raise RuntimeError("a pasta da equipe não está acessível. Confira a rede e tente de novo")
-    config.gravar_json(_caminho(), {"contas": contas})
+    caminho = _caminho()
+    partes = {caminho: [c for c in contas if c["papel"] != CLIENTE], caminho.with_name(CLIENTES): [c for c in contas if c["papel"] == CLIENTE]}
+    antes = {a: config.ler_json(a).get("contas") or [] for a in partes}
+    # Quem muda de papel troca de arquivo: primeiro entra no novo e só depois sai do antigo.
+    for arquivo in sorted(partes, key=lambda a: len(partes[a]) <= len(antes[a])):
+        if partes[arquivo] != antes[arquivo] or (arquivo == caminho and not arquivo.is_file()):
+            config.gravar_json(arquivo, {"contas": partes[arquivo]})
 
 
 def trocar_pasta(trocar):
@@ -161,22 +220,23 @@ def trocar_pasta(trocar):
         except RuntimeError:
             contas = []  # a pasta antiga sumiu e não há cópia
         trocar()
-        if contas and not _caminho().exists():
+        if contas and not _caminho().exists() and not _caminho().with_name(CLIENTES).exists():
             _gravar(contas)
 
 
 # ---------- contas ----------
 
 def _limpa(c):
-    return {k: c[k] for k in ("id", "nome", "usuario", "papel")} | {"ativa": c.get("ativa") is not False}
+    return {k: str(c.get(k) or "") for k in ("id", "nome", "usuario", "papel", "email", "setor")} | {"ativa": c.get("ativa") is not False}
 
 
 def listar():
-    return sorted(map(_limpa, _ler()), key=lambda c: (not c["ativa"], c["nome"].lower()))
+    return sorted(map(_limpa, _ler()), key=lambda c: (not c["ativa"], list(PAPEIS).index(c["papel"]), c["nome"].lower()))
 
 
 def tem_conta():
-    return bool(_ler())
+    """Se já há alguém da equipe. Só clientes não contam: falta quem cuide do programa."""
+    return any(c["papel"] != CLIENTE for c in _ler())
 
 
 def _achar(contas, conta_id):
@@ -186,36 +246,48 @@ def _achar(contas, conta_id):
     return conta
 
 
-def criar(nome, usuario, senha, papel=TECNICO, primeira=False):
-    """Devolve (conta, código de recuperação). O código aparece uma vez só."""
-    nome, usuario = " ".join(str(nome or "").split())[:80], str(usuario or "").strip().lower()
+def _livre(contas, menos="", **campos):
+    for campo, valor in campos.items():
+        if valor and any(valor in (c["usuario"], c.get("email")) and c["id"] != menos for c in contas):
+            raise ValueError("já existe uma conta com esse e-mail" if campo == "email" else "já existe uma conta com esse usuário")
+
+
+def criar(nome, usuario, senha, papel=TECNICO, primeira=False, email="", setor=""):
+    """Conta da equipe tem usuário; a do cliente entra com o e-mail."""
+    nome, setor = (" ".join(str(t or "").split())[:n] for t, n in ((nome, 80), (setor, 80)))
     if len(nome) < 2:
         raise ValueError("escreva o nome")
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,39}", usuario):
-        raise ValueError("o usuário precisa ter de 2 a 40 letras sem acento, números, ponto ou traço")
     if papel not in PAPEIS:
-        raise ValueError("escolha administrador ou técnico")
+        raise ValueError("escolha cliente, técnico ou administrador")
+    email = correio.endereco(email) if email or papel == CLIENTE else ""
+    usuario = email if papel == CLIENTE else str(usuario or "").strip().lower()
+    if papel != CLIENTE and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,39}", usuario):
+        raise ValueError("o usuário precisa ter de 2 a 40 letras sem acento, números, ponto ou traço")
     validar_senha(str(senha or ""), usuario)
-    codigo = _novo_codigo()
+    protegida = proteger(senha)
     with trava:
         contas = _ler()
-        if primeira and contas:
+        if primeira and any(c["papel"] != CLIENTE for c in contas):
             raise ValueError("a conta do administrador já existe. Entre com ela")
-        if any(c["usuario"] == usuario for c in contas):
-            raise ValueError("já existe uma conta com esse usuário")
-        conta = {"id": uuid.uuid4().hex, "nome": nome, "usuario": usuario, "senha": proteger(senha), "recuperacao": proteger(_limpar_codigo(codigo)),
-                 "papel": papel, "ativa": True, "criado_em": datetime.now().isoformat(timespec="seconds"), "sessoes": []}
+        _livre(contas, email=email, usuario=usuario)
+        conta = {"id": uuid.uuid4().hex, "nome": nome, "usuario": usuario, "email": email, "setor": setor, "senha": protegida, "papel": papel, "ativa": True,
+                 "criado_em": datetime.now().isoformat(timespec="seconds"), "sessoes": []}
         _gravar([*contas, conta])
-    return _limpa(conta), codigo
+    return _limpa(conta)
 
 
-def _ativa(contas, usuario):
-    return next((c for c in contas if c["usuario"] == usuario and c.get("ativa") is not False), None)
+def _ativa(contas, quem):
+    """Por usuário ou por e-mail."""
+    return next((c for c in contas if quem and quem in (c["usuario"], c.get("email")) and c.get("ativa") is not False), None)
+
+
+def _quem(texto):
+    return str(texto or "").strip().lower()[:120]
 
 
 def conferir_acesso(usuario, senha):
     """A conta, ou ValueError sem dizer se o errado foi o usuário ou a senha."""
-    usuario = str(usuario or "").strip().lower()[:80]
+    usuario = _quem(usuario)
     _barrar(usuario, "todos")
     conta = _ativa(_ler(), usuario)
     if not confere(senha, conta["senha"] if conta else _FALSA) or not conta:
@@ -232,29 +304,82 @@ def trocar_senha(conta_id, nova, manter=""):
         conta = _achar(contas, conta_id)
         validar_senha(str(nova or ""), conta["usuario"])
         conta.update(senha=proteger(nova), sessoes=[s for s in conta.get("sessoes") or [] if manter and s.get("codigo") == _marca(manter)])
+        conta.pop("redefinir", None)
+        conta.pop("recuperacao", None)  # o código que aparecia na tela, até a 2.2.0
         _gravar(contas)
 
 
-def novo_codigo(conta_id):
-    codigo = _novo_codigo()
+def mudar_dados(conta_id, email, setor=None):
     with trava:
         contas = _ler()
-        _achar(contas, conta_id)["recuperacao"] = proteger(_limpar_codigo(codigo))
+        conta, email = _achar(contas, conta_id), correio.endereco(email)
+        _livre(contas, conta_id, email=email)
+        conta["email"] = email
+        if conta["papel"] == CLIENTE:
+            conta["usuario"] = email
+        if setor is not None:
+            conta["setor"] = " ".join(str(setor).split())[:80]
         _gravar(contas)
-    return codigo
 
 
-def recuperar(usuario, codigo, nova):
-    """Usa o código de recuperação, que é trocado por outro. Devolve (conta, código novo)."""
-    usuario = str(usuario or "").strip().lower()[:80]
-    _barrar("r:" + usuario, "r:todos")
-    conta = _ativa(_ler(), usuario)
-    if not confere(_limpar_codigo(codigo or ""), conta.get("recuperacao", "") if conta else _FALSA) or not conta:
-        tentativas.errou("r:" + usuario, "r:todos")
-        raise ValueError("usuário ou código de recuperação errado")
-    trocar_senha(conta["id"], nova)
-    tentativas.acertou("r:" + usuario, "r:todos")
-    return _limpa(conta), novo_codigo(conta["id"])
+# ---------- código por e-mail ----------
+
+def achar(quem):
+    """A conta ativa com esse usuário ou e-mail, ou None. Só para uso interno: a tela nunca diz se ela existe."""
+    conta = _ativa(_ler(), _quem(quem))
+    return _limpa(conta) if conta else None
+
+
+def preparar_codigo(conta_id):
+    """(conta, código de seis números). Vale por alguns minutos, e só o último enviado."""
+    codigo, agora = f"{secrets.randbelow(10 ** 6):06d}", datetime.now()
+    protegido = proteger(codigo)
+    with trava:
+        contas = _ler()
+        conta = _achar(contas, conta_id)
+        if not conta.get("email") or conta.get("ativa") is False:
+            raise ValueError("essa conta não tem e-mail")
+        envios = [e for e in (conta.get("redefinir") or {}).get("envios") or [] if str(e) > (agora - timedelta(hours=1)).isoformat()]
+        if envios and envios[-1] > (agora - timedelta(seconds=ENTRE_ENVIOS)).isoformat():
+            raise MuitosCodigos("um código acabou de ser enviado. Espere um minuto para pedir outro")
+        if len(envios) >= ENVIOS_POR_HORA:
+            raise MuitosCodigos("já foram enviados muitos códigos. Tente de novo daqui a uma hora")
+        conta["redefinir"] = {"codigo": protegido, "vence": (agora + timedelta(minutes=VALE_MINUTOS)).isoformat(), "erros": 0, "envios": [*envios, agora.isoformat()]}
+        _gravar(contas)
+    return _limpa(conta), codigo
+
+
+def usar_codigo(quem, codigo, nova, manter=""):
+    """Troca a senha com o código do e-mail. Cinco erros, e ele deixa de valer.
+
+    Quem ainda não cadastrou o e-mail pode usar, uma última vez, o código que anotou até a versão 2.2.0.
+    """
+    quem, antigo = _quem(quem), re.sub(r"[^A-Z0-9]", "", str(codigo or "").upper())
+    codigo = re.sub(r"\D", "", antigo)
+    _barrar("c:" + quem, "c:todos")
+    with trava:
+        contas = _ler()
+        conta = _ativa(contas, quem)
+        r = (conta or {}).get("redefinir") or {}
+        vale = bool(r.get("codigo")) and str(r.get("vence")) > datetime.now().isoformat() and int(r.get("erros") or 0) < MAXIMO_ERROS
+        if len(antigo) == 20 and conta and not conta.get("email") and conta.get("recuperacao"):
+            certo = confere(antigo, conta["recuperacao"])
+        else:
+            certo = confere(codigo, r["codigo"] if vale else _FALSA) and vale
+        if not certo:
+            tentativas.errou("c:" + quem, "c:todos")
+            if vale:
+                r["erros"] = int(r.get("erros") or 0) + 1
+                _gravar(contas)
+            raise ValueError("código errado ou vencido. Confira o último e-mail, ou peça outro")
+        trocar_senha(conta["id"], nova, manter)
+    tentativas.acertou("c:" + quem, "c:todos")
+    return _limpa(conta)
+
+
+def _sobra_admin(contas):
+    if not any(c["papel"] == ADMIN and c.get("ativa") is not False for c in contas):
+        raise ValueError("precisa sobrar pelo menos um administrador ativo")
 
 
 def mudar(conta_id, papel=None, ativa=None):
@@ -263,13 +388,25 @@ def mudar(conta_id, papel=None, ativa=None):
         contas = _ler()
         conta = _achar(contas, conta_id)
         if papel is not None and papel not in PAPEIS:
-            raise ValueError("escolha administrador ou técnico")
+            raise ValueError("escolha cliente, técnico ou administrador")
         conta.update(papel=papel or conta["papel"], ativa=conta.get("ativa") is not False if ativa is None else bool(ativa))
-        if not any(c["papel"] == ADMIN and c.get("ativa") is not False for c in contas):
-            raise ValueError("precisa sobrar pelo menos um administrador ativo")
+        _sobra_admin(contas)
         if not conta["ativa"]:
             conta["sessoes"] = []
         _gravar(contas)
+
+
+def excluir(conta_id, quem_pede):
+    """Apaga a conta de vez. Os chamados que ela abriu continuam."""
+    if conta_id == quem_pede:
+        raise ValueError("você não pode excluir a sua própria conta. Peça a outro administrador")
+    with trava:
+        contas = _ler()
+        conta = _achar(contas, conta_id)
+        sobram = [c for c in contas if c["id"] != conta_id]
+        _sobra_admin(sobram)
+        _gravar(sobram)
+    return _limpa(conta)
 
 
 # ---------- sessão deste computador ----------

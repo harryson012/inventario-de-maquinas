@@ -13,7 +13,7 @@ from .drivers import contar
 from .fabricantes import FERRAMENTAS, catalogo_microsoft, do_aparelho, sugerir
 from .historico import PRAZO_AVISO
 from .saude import dias_sem_atualizar, problemas as problemas_de_saude
-from .visual import ESTILO, FAVICON, LOGO, SCRIPT, SCRIPT_AJUDA, SCRIPT_APP, SCRIPT_BOTOES, SCRIPT_MODO, SCRIPT_PROGRAMA, icone
+from .visual import ESTILO, FAVICON, LOGO, SCRIPT, SCRIPT_AJUDA, SCRIPT_APP, SCRIPT_BOTOES, SCRIPT_CONTAS, SCRIPT_MODO, SCRIPT_PROGRAMA, icone
 
 # Colunas do CSV: uma linha por máquina, para abrir no Excel e comparar várias.
 COLUNAS_CSV = [
@@ -541,10 +541,9 @@ def _janela_avaliar():
 
 
 def _janelas_do_programa():
-    """Código de recuperação, quem tem um programa e a avaliação do atendimento."""
+    """Excluir uma conta, quem tem um programa e a avaliação do atendimento."""
     return f"""
-<dialog id="d-codigo"><h2 id="codigo-titulo">Guarde este código</h2><p>Ele troca a senha da conta se ela for esquecida, e aparece só esta vez. Anote num lugar seguro, fora deste computador.</p>
-<p class="codigo" id="codigo"></p><div class="botoes"><button class="btn" id="codigo-ok">Já guardei</button></div></dialog>
+<dialog id="d-excluir-conta"><h2>Excluir a conta</h2><p id="ec-texto"></p><p class="recado" role="alert"></p><div class="botoes"><button class="btn claro" data-fechar>Cancelar</button><button class="btn" id="ec-sim">Excluir de vez</button></div></dialog>
 <dialog id="d-quem"><h2 id="quem-titulo"></h2><ul class="lista mudou" id="quem-lista"></ul><div class="botoes" style="margin-top:16px"><button class="btn claro" data-fechar>Fechar</button></div></dialog>
 <dialog id="d-lixeira"><h2>Esvaziar a lixeira</h2><p>Os arquivos que estão nela são apagados de vez e não dá para recuperar.</p><div class="botoes"><button class="btn claro" data-fechar>Cancelar</button><button class="btn" id="lixeira-sim">Esvaziar</button></div></dialog>
 {_janela_avaliar()}"""
@@ -602,13 +601,16 @@ def gerar_html(inv, programa=None):
     numeros = {"drivers": pendentes}
     if programa:
         from .telas import ajuda, ajustes, ativos
+        from .telas_chamados import pagina as pagina_chamados
         from .telas_estoque import avisos, pagina_estoque, pagina_licencas
         numeros.update(zip(("estoque", "licencas"), avisos(programa)))
-        vistas += [("ativos", "Ativos", ativos(programa, inv)), ("estoque", "Estoque", pagina_estoque(programa)), ("licencas", "Licenças", pagina_licencas(programa)), ("ajustes", "Ajustes", ajustes(programa)), ("ajuda", "Pedir ajuda", ajuda(programa, inv))]
+        numeros["chamados"] = sum(c["status"] != "fechado" for c in programa["fila"]["lista"])
+        numeros["ajustes"] = int(not programa["conta"]["email"] or (programa["conta"]["papel"] == "admin" and not programa["envia"]))  # falta o e-mail
+        vistas += [("chamados", "Chamados", pagina_chamados(programa)), ("ativos", "Ativos", ativos(programa, inv)), ("estoque", "Estoque", pagina_estoque(programa)), ("licencas", "Licenças", pagina_licencas(programa)), ("ajustes", "Ajustes", ajustes(programa)), ("ajuda", "Pedir ajuda", ajuda(programa, inv))]
     def aba(v, nome):
         return (f"<button class='aba' role='tab' data-vista='{v}' aria-controls='v-{v}' aria-label='{nome}' title='{nome}'>{icone(v)}<span>{nome}</span>"
                 + (f"<b>{numeros[v]}</b>" if numeros.get(v) else "") + "</button>")
-    grupos = [(maquina, ("painel", "drivers", "discos", "programas", "ajuda")), ("Equipe de TI", ("ativos", "estoque", "licencas", "ajustes"))] if programa else [(maquina, ("painel", "drivers", "discos", "programas"))]
+    grupos = [(maquina, ("painel", "drivers", "discos", "programas", "ajuda")), ("Equipe de TI", ("chamados", "ativos", "estoque", "licencas", "ajustes"))] if programa else [(maquina, ("painel", "drivers", "discos", "programas"))]
     nomes = {v: nome for v, nome, _ in vistas}
     abas = "<i class='encaixe' aria-hidden='true'></i>" + "".join(
         f"<div class='grupo' role='presentation'><span>{_e(titulo)}</span></div>" + "".join(aba(v, nomes[v]) for v in quais) for titulo, quais in grupos)
@@ -619,7 +621,7 @@ def gerar_html(inv, programa=None):
 <button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}<span>Claro ou escuro</span></button>
 {sair}<button class="acao" id="recolher" title="Recolher ou abrir o menu" aria-label="Recolher ou abrir o menu">{icone('recolher')}<span>Recolher menu</span></button></div>"""
     rodape = f"{_janelas(inv)}{_janela_drivers() + _janelas_do_programa() if programa else ''}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
-    scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_AJUDA, SCRIPT_APP] * bool(programa)
+    scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_AJUDA, SCRIPT_CONTAS, SCRIPT_APP] * bool(programa)
     return moldura(f"Inventário de {maquina}", f'<div class="abas" role="tablist">{abas}</div>', secoes, scripts,
                    programa and programa["config"], acoes).replace("</main></div>\n", f"</main>\n{rodape}\n</div>\n", 1)
 
