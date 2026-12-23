@@ -209,6 +209,7 @@ post(url + "correio", caixa.dados())
 guardado = json.loads(Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/correio.json").read_text(encoding="utf-8"))["senha"]
 assert guardado.startswith("windows:") and "senha-do-email" not in guardado and caixa.caixa[-1][0] == ["harry@empresa.com.br"]
 ANA = {"nome": "Ana Lima", "email": "ana@empresa.com.br", "setor": "RH", "senha": "senha-da-ana-1", "repetir": "senha-da-ana-1"}
+janela = urllib.request.urlopen(url + "vivo")  # como uma janela aberta: sem ela, quem não marcou continuar conectado sai sozinho
 post(url + "cadastrar", ANA)
 html = pagina(url)
 assert "Seus chamados" in html and "id='v-ativos'" not in html and codigo_de(url + "ativos.xlsx") == 401 and codigo_de(url + "lixeira", b"{}") == codigo_de(url + "conta-excluir", b"{}") == 403
@@ -220,6 +221,7 @@ assert caixa.caixa[-1][0] == [ANA["email"]]
 post(url + "redefinir", {"usuario": ANA["email"], "codigo": caixa.codigo(), "senha": "senha-da-ana-2"})
 assert "Seus chamados" in pagina(url)
 post(url + "entrar", dict(CONTA, lembrar=True))
+janela.close()
 dela = next(c["id"] for c in json.loads((equipe / "clientes.json").read_text(encoding="utf-8"))["contas"])
 post(url + "conta-excluir", {"id": dela})
 assert codigo_de(url + "entrar", json.dumps({"usuario": ANA["email"], "senha": "senha-da-ana-2"}).encode()) == 500

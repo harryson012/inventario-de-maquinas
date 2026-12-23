@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from . import loja
@@ -33,7 +34,14 @@ def gravar_json(caminho, dados):
     caminho = Path(caminho)
     provisorio = caminho.with_name(f"{caminho.name}.{os.getpid()}.tmp")
     provisorio.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
-    provisorio.replace(caminho)
+    for falta in range(20, -1, -1):
+        try:
+            return provisorio.replace(caminho)
+        except PermissionError:  # no Windows, não dá para trocar um arquivo enquanto outro computador lê
+            if not falta:
+                provisorio.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
 
 
 def ler_json(caminho):

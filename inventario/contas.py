@@ -186,8 +186,12 @@ def _ler():
     for arquivo in (caminho, caminho.with_name(CLIENTES)):
         if not arquivo.is_file():
             continue
-        dados = config.ler_json(arquivo)
-        if not isinstance(dados.get("contas"), list):  # estragado: não pode virar "crie a primeira conta"
+        for _ in range(10):
+            dados = config.ler_json(arquivo)
+            if isinstance(dados.get("contas"), list):
+                break
+            time.sleep(0.05)  # no Windows, o arquivo pode estar sendo trocado neste instante
+        else:  # estragado: não pode virar "crie a primeira conta"
             raise RuntimeError(f"o arquivo das contas não abre: {arquivo}")
         for c in filter(_valida, dados["contas"]):
             contas.setdefault(c["id"], c)

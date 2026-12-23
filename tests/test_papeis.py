@@ -296,3 +296,14 @@ def test_programa_atende_os_codigos_sozinho(equipe, monkeypatch):
     config.salvar(relogio="nao")
     s.esperar_fechar()
     assert chamados
+
+
+def test_grava_mesmo_com_outro_computador_lendo(monkeypatch):
+    from pathlib import Path
+    contas.criar("Harry", "harry", SENHA, contas.ADMIN)
+    trocar, falhas = Path.replace, [PermissionError()] * 3
+    monkeypatch.setattr(Path, "replace", lambda de, para: (_ for _ in ()).throw(falhas.pop()) if falhas else trocar(de, para))
+    contas.criar("Ana", "", SENHA, contas.CLIENTE, email="ana@x.com")
+    ler_json, vazias = config.ler_json, [{}] * 2
+    monkeypatch.setattr(config, "ler_json", lambda a: vazias.pop() if vazias else ler_json(a))
+    assert len(contas.listar()) == 2 and not falhas and not vazias
