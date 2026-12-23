@@ -6,7 +6,7 @@ O Inventário de Máquinas não envia dados para o autor nem para servidores do 
 
 ## O que o programa lê
 
-Nome do computador (hostname), usuário do Windows, versão do Windows, fabricante, modelo e número de série, processador, memória, discos, endereços IP, drivers, lista de programas instalados, situação dos discos, nome e situação do antivírus e data da última atualização do Windows. Guarda, só neste computador, o que mudou entre uma leitura e outra: memória, discos e programas. Também guarda o que a pessoa cadastra na lista de ativos, como responsável, setor, patrimônio e número de série ou IMEI de celulares e tablets.
+Nome do computador (hostname), usuário do Windows, versão do Windows, fabricante, modelo e número de série, processador, memória, discos, endereços IP, drivers, lista de programas instalados, situação dos discos, nome e situação do antivírus e data da última atualização do Windows. Guarda, só neste computador, o que mudou entre uma leitura e outra: memória, discos e programas. Também guarda o que a pessoa cadastra na lista de ativos, como responsável, setor, histórico de entregas, patrimônio e número de série ou IMEI de celulares e tablets.
 
 ## Onde os dados ficam
 

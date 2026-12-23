@@ -67,6 +67,19 @@ def fim_da_garantia(ativo, hoje=None):
     return fim, (fim - (hoje or date.today())).days
 
 
+MAXIMO_ENTREGAS = 50
+
+
+def _ler_entregas(bruto):
+    """Com quem o aparelho já esteve, do mais novo para o mais antigo. O arquivo pode ter vindo de outra máquina."""
+    lista = []
+    for e in bruto[:MAXIMO_ENTREGAS] if isinstance(bruto, list) else []:
+        if isinstance(e, dict) and e.get("pessoa") and _data_iso(e.get("entregue")):
+            lista.append({"pessoa": str(e["pessoa"])[:120], "setor": str(e.get("setor") or "")[:120], "entregue": _data_iso(e["entregue"]), "devolvido": _data_iso(e.get("devolvido")),
+                          "obs": str(e.get("obs") or "")[:500], "obs_devolucao": str(e.get("obs_devolucao") or "")[:500]})
+    return lista
+
+
 def _limpar(dados):
     """Só os campos conhecidos, com tamanho limitado e nomes padronizados."""
     ativo = {k: " ".join(str(dados.get(k) or "").split())[:120] for k in TEXTOS}
@@ -103,7 +116,7 @@ def ler_todos():
         ativo = _limpar(bruto)
         ativo.update(id=arquivo.stem, origem="automatico" if bruto.get("origem") == "automatico" else "manual",
                      atualizado=str(bruto.get("atualizado") or ""), baixado=bool(bruto.get("baixado")),
-                     detalhes=str(bruto.get("detalhes") or "")[:200], saude=_ler_saude(bruto.get("saude")))
+                     detalhes=str(bruto.get("detalhes") or "")[:200], saude=_ler_saude(bruto.get("saude")), entregas=_ler_entregas(bruto.get("entregas")))
         chave = _chave_serie(ativo) or ativo["id"]
         outro = unicos.get(chave)
         if outro:
@@ -168,6 +181,8 @@ def registrar_este_computador(inv):
     ativo = _limpar(dict(maquina, nome=sistema["maquina"], responsavel=sistema["usuario"]))
     for campo in DO_USUARIO:
         ativo[campo] = antes.get(campo) or ativo[campo]
+    if antes.get("entregas"):
+        ativo["entregas"] = antes["entregas"]
     if antes.get("tipo_corrigido"):
         ativo.update(tipo=antes["tipo"], tipo_corrigido=True)
     ativo.update(
@@ -211,6 +226,46 @@ def salvar_ativo(dados):
                 raise ValueError(f"já existe um ativo com esse número de série: {outro['modelo']} {outro['nome']}".strip())
     ativo.update(origem="manual", atualizado=_agora(), baixado=bool(ativo.get("baixado")))
     gravar_json(arquivo, ativo)
+
+
+def entregar(codigo, dados):
+    """Anota quem recebeu o aparelho. Se ele estava com alguém, a devolução entra na mesma data."""
+    arquivo = _arquivo_existente(codigo)
+    pessoa, setor = (" ".join(str(dados.get(k) or "").split())[:120] for k in ("pessoa", "setor"))
+    quando = _data_iso(dados.get("data")) or date.today().isoformat()
+    if len(pessoa) < 2:
+        raise ValueError("escreva quem recebeu")
+    if quando > date.today().isoformat():
+        raise ValueError("a data não pode ser no futuro")
+    antes = ler_json(arquivo)
+    entregas = _ler_entregas(antes.get("entregas"))
+    if entregas and quando < entregas[0]["entregue"]:
+        raise ValueError("a data é anterior à última entrega")
+    if entregas and not entregas[0]["devolvido"]:
+        entregas[0]["devolvido"] = quando
+    entregas.insert(0, {"pessoa": pessoa, "setor": setor, "entregue": quando, "devolvido": "", "obs": str(dados.get("obs") or "").strip()[:500], "obs_devolucao": ""})
+    gravar_json(arquivo, dict(antes, responsavel=pessoa, setor=setor, entregas=entregas[:MAXIMO_ENTREGAS]))
+
+
+def devolver(codigo, dados):
+    arquivo = _arquivo_existente(codigo)
+    antes = ler_json(arquivo)
+    entregas = _ler_entregas(antes.get("entregas"))
+    if not entregas or entregas[0]["devolvido"]:
+        raise ValueError("este aparelho não está com ninguém")
+    quando = _data_iso(dados.get("data")) or date.today().isoformat()
+    if not entregas[0]["entregue"] <= quando <= date.today().isoformat():
+        raise ValueError("a data da devolução precisa ficar entre a entrega e hoje")
+    entregas[0].update(devolvido=quando, obs_devolucao=str(dados.get("obs") or "").strip()[:500])
+    gravar_json(arquivo, dict(antes, responsavel="", setor="", entregas=entregas))
+
+
+def buscar_entrega(codigo, posicao):
+    """(ativo, entrega) para o termo."""
+    ativo = next((a for a in ler_todos() if a["id"] == codigo), None)
+    if not ativo or not 0 <= posicao < len(ativo["entregas"]):
+        raise ValueError("essa entrega não existe mais")
+    return ativo, ativo["entregas"][posicao]
 
 
 def dar_baixa(codigo, baixado=True):
@@ -365,6 +420,9 @@ def planilha(ativos):
             a["patrimonio"], _data_br(a["compra"]), f"{fim_da_garantia(a)[0]:%d/%m/%Y}" if fim_da_garantia(a) else "", "Baixado" if a["baixado"] else "Em uso",
             "Coletado no computador" if a["origem"] == "automatico" else "Cadastrado",
             a["atualizado"].replace("T", " "), a["detalhes"]] for a in ativos])
+    folha("Entregas", ["Aparelho", "Número de série", "Patrimônio", "Pessoa", "Setor", "Entregue em", "Devolvido em", "Acessórios e estado", "Na devolução"],
+          [[f"{a['nome']} {a['fabricante']} {a['modelo']}".strip(), a["serie"], a["patrimonio"], e["pessoa"], e["setor"], _data_br(e["entregue"]), _data_br(e["devolvido"]), e["obs"], e["obs_devolucao"]]
+           for a in ativos for e in a["entregas"]])
     saida = io.BytesIO()
     livro.save(saida)
     return saida.getvalue()

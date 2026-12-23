@@ -131,7 +131,13 @@ copia = post(url + "distribuir")["caminho"]
 assert Path(copia).stat().st_size == exe.stat().st_size
 post(url + "config", {"cor": "verde"})
 assert 'data-cor="verde"' in pagina(url)
-ok("aba Ativos, pasta da equipe, planilha e cor")
+codigo = gravados[0].stem
+post(url + "entregar", {"id": codigo, "pessoa": "Ana", "setor": "RH", "obs": "carregador"})
+pdf = urllib.request.urlopen(url + f"termo.pdf?id={codigo}&n=0&tipo=entrega", timeout=90)
+conteudo = pdf.read()
+assert conteudo[:5] == b"%PDF-" and len(conteudo) > 5000 and "termo-de-entrega" in pdf.headers["Content-Disposition"], len(conteudo)
+print("TERMO", len(conteudo), "bytes")
+ok("aba Ativos, pasta da equipe, entrega com termo em PDF, planilha e cor")
 
 # Saúde, histórico e pedido de ajuda, com o Windows respondendo de verdade
 inv = json.loads(next((Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/relatorios")).glob("*.json")).read_text(encoding="utf-8"))

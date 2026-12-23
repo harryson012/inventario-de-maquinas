@@ -68,6 +68,7 @@ A aba **Ativos** conta computadores, tablets e celulares por modelo e gera um re
 - **Computadores:** em **Ajustes > Pasta da equipe**, escolha uma pasta que todos acessem. Cada computador com o programa grava ali o seu modelo, número de série e hostname. O botão **Preparar para os outros computadores** deixa o instalador nessa pasta, já configurado.
 - **Celulares e tablets:** o programa não roda neles. Cadastre à mão, importe uma planilha (.xlsx ou .csv com a coluna Modelo) ou ligue o aparelho por USB para ele aparecer na lista.
 - **Garantia:** informe a data da compra e o prazo em meses. O que vence nos próximos 60 dias aparece em vermelho, e a máquina avisa na própria tela.
+- **Entrega e devolução:** o botão **Entregas** registra quem recebeu o aparelho, quando e com quais acessórios, guarda o histórico e gera o termo em PDF para assinar. Confira o texto do termo com a sua empresa antes de usar.
 - O número de série ou IMEI evita contar o mesmo aparelho duas vezes, mesmo que o computador mude de nome.
 
 ## Painel das máquinas
@@ -157,6 +158,7 @@ inventario/
   painel.py      painel com todas as máquinas juntas
   chamados.py    envio para o Sistema de Chamados
   pedidos.py     pedidos de ajuda pela pasta da equipe
+  termo.py       termo de entrega e de devolução em PDF
   saude.py       saúde do disco, antivírus e atualizações do Windows
   historico.py   o que mudou na máquina e o ritmo do disco
   telas.py       abertura, instalação, Ativos, Pedir ajuda e Ajustes

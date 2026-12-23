@@ -18,8 +18,9 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
-from . import ativos, atualizar, chamados, coleta, config, drivers, enviar, fabricantes, historico, instalar, instalar_drivers, janelas, loja, pedidos, telas
+from . import ativos, atualizar, chamados, coleta, config, drivers, enviar, fabricantes, historico, instalar, instalar_drivers, janelas, loja, pedidos, telas, termo
 from .bandeja import Bandeja
 from .painel import dos_ativos, gerar_painel
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
@@ -354,6 +355,16 @@ class Servidor:
         self._enviar_sozinho()
         return {"ok": True}
 
+    def entregar(self, dados):
+        ativos.entregar(dados.get("id"), dados)
+        self._enviar_sozinho()
+        return {"ok": True}
+
+    def devolver(self, dados):
+        ativos.devolver(dados.get("id"), dados)
+        self._enviar_sozinho()
+        return {"ok": True}
+
     def importar(self, dados):
         resultado = ativos.importar(str(dados.get("nome", "")), str(dados.get("conteudo", "")))
         self._enviar_sozinho()
@@ -435,7 +446,7 @@ class Servidor:
         servidor = self
         acoes = {"coleta": self.ver_coleta, "config": self.mudar_config, "inicio": self.mudar_inicio,
                  "pasta": self.escolher_pasta, "distribuir": self.distribuir, "abrir-relatorios": self.abrir_relatorios,
-                 "ativo": self.salvar_ativo, "baixa": self.dar_baixa, "importar": self.importar,
+                 "ativo": self.salvar_ativo, "baixa": self.dar_baixa, "entregar": self.entregar, "devolver": self.devolver, "importar": self.importar,
                  "instalar": self.instalar_programa, "so-abrir": self.so_abrir, "sair": self.sair, "chamados": self.enviar_chamados,
                  "drivers-instalar": self.instalar_drivers, "drivers-estado": self.ver_drivers, "reiniciar": self.reiniciar,
                  "verificar-drivers": self.verificar_drivers, "ferramenta": self.instalar_ferramenta,
@@ -482,10 +493,22 @@ class Servidor:
                 elif rota == "ativos.xlsx":
                     self._responder(ativos.planilha(ativos.ler_todos()), anexo="inventario-de-ativos.xlsx",
                                     tipo="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                elif rota == "termo.pdf":
+                    self._termo()
                 elif rota == "print.png" and servidor.print.is_file():
                     self._responder(servidor.print.read_bytes(), "image/png")
                 else:
                     self._responder(b"{}", codigo=404)
+
+            def _termo(self):
+                pedido = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                try:
+                    ativo, entrega = ativos.buscar_entrega(pedido.get("id"), int(pedido.get("n", "0")))
+                    devolucao = pedido.get("tipo") == "devolucao" and bool(entrega["devolvido"])
+                    corpo = termo.pdf(termo.pagina(ativo, entrega, devolucao))
+                except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as erro:
+                    return self._responder(f"Não deu para gerar o termo: {erro}.".encode(), "text/plain; charset=utf-8", 500)
+                self._responder(corpo, "application/pdf", anexo=f"termo-de-{'devolucao' if devolucao else 'entrega'}-{entrega['entregue']}.pdf")
 
             def _acompanhar_janela(self):
                 """Conexão que fica aberta enquanto a janela existir. Quando ela cai, a janela fechou."""

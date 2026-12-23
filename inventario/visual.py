@@ -88,6 +88,7 @@ dialog { width:min(520px,calc(100vw - 32px)); padding:28px 32px; border:0; borde
 .disco { display:grid; gap:10px; padding:20px 0; border-top:1px solid var(--linha); } .disco:last-child { border-bottom:1px solid var(--linha); } .disco > div:first-child { display:flex; justify-content:space-between; align-items:baseline; gap:16px; } .disco strong { font-size:24px; line-height:30px; font-weight:600; } .medida i.critico { background:var(--alta); }
 .totais { display:flex; flex-wrap:wrap; gap:8px 40px; } .totais div { color:var(--suave); } .totais b { display:block; color:var(--texto); font-size:32px; line-height:40px; font-weight:600; } .avisos { min-width:200px; } .col-disco { min-width:170px; }
 .campos { display:grid; grid-template-columns:1fr 1fr; gap:14px 16px; margin-bottom:16px; } dialog label { display:grid; gap:6px; font-weight:600; } dialog label .campo, dialog label small { font-weight:400; } dialog { width:min(620px,calc(100vw - 32px)); } dialog textarea { width:100%; min-height:96px; padding:10px 14px; border:1px solid var(--contorno); border-radius:8px; background:var(--fundo); } dialog img { display:block; width:100%; max-height:230px; object-fit:cover; object-position:top; border:1px solid var(--linha); border-radius:8px; margin-bottom:16px; } .lista { list-style:none; padding:0 !important; } .lista .critico { color:var(--alta); font-weight:600; }
+dialog .pedido { padding:14px 0; } dialog .pedido .botoes { justify-content:flex-start; gap:4px 20px; } #e-historico { margin-top:20px; }
 .passos { margin:0 0 16px; padding-left:20px; display:grid; gap:6px; } .etapas { list-style:none; padding:0; display:grid; gap:6px; color:var(--suave); } .etapas li:last-child { color:var(--texto); font-weight:600; } .andando { height:4px; overflow:hidden; background:var(--linha); } .andando i { display:block; width:30%; height:100%; background:var(--acao); } @media (prefers-reduced-motion:no-preference) { .andando i { animation:andar 1.4s ease-in-out infinite; } @keyframes andar { from { transform:translateX(-100%); } to { transform:translateX(340%); } } }
 footer { padding:12px 32px 24px; color:var(--suave); font-size:14px; }
 @media (max-width:900px) { .par, .campos { grid-template-columns:1fr; } .item { flex-wrap:wrap; } .saude > div { flex-wrap:wrap; } .saude span:first-child { flex-basis:100%; } .saude b { text-align:left; } .foco .relogio b { font-size:48px; } }
@@ -328,6 +329,46 @@ SCRIPT_APP = """
     chamar('ativo', d).then(function () { location.reload(); }, erroAtivo);
   });
   el('baixa').addEventListener('click', function () { chamar('baixa', { id: atual.id, baixado: !atual.baixado }).then(function () { location.reload(); }, erroAtivo); });
+  // Entrega e devolução
+  var entrega = {}, devolvendo = false, hoje = function () { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  function br(iso) { return iso.split('-').reverse().join('/'); }
+  function modoEntrega(devolver) {
+    devolvendo = devolver; el('e-entregar').hidden = devolver; el('e-pessoa').required = !devolver; el('e-trocar').hidden = !devolver;
+    el('e-salvar').textContent = devolver ? 'Registrar devolução' : 'Registrar entrega'; el('e-rotulo-obs').textContent = devolver ? 'Estado na devolução' : 'Acessórios e estado'; el('e-obs').value = '';
+  }
+  function abrirEntrega(a) {
+    entrega = a; var lista = a.entregas || [], atual = lista[0] && !lista[0].devolvido ? lista[0] : null, h = el('e-historico');
+    el('e-situacao').textContent = ((a.nome ? a.nome + ', ' : '') + a.fabricante + ' ' + a.modelo).trim() + (atual ? '. Está com ' + atual.pessoa + ' desde ' + br(atual.entregue) + '.' : lista.length ? '. Não está com ninguém.' : '. Nenhuma entrega registrada ainda.');
+    modoEntrega(!!atual); el('e-pessoa').value = atual || lista.length ? '' : a.responsavel; el('e-setor').value = atual || lista.length ? '' : a.setor; el('e-data').value = el('e-data').max = hoje(); el('r-entrega').textContent = ''; h.innerHTML = '';
+    lista.forEach(function (e, n) {
+      var caixa = document.createElement('div'), nome = document.createElement('h3'), quando = document.createElement('span'), linha = document.createElement('div'); caixa.className = 'pedido'; quando.className = 'suave'; linha.className = 'botoes';
+      nome.textContent = e.pessoa + (e.setor ? ', ' + e.setor : ''); quando.textContent = 'De ' + br(e.entregue) + (e.devolvido ? ' a ' + br(e.devolvido) : ' até hoje') + [e.obs, e.obs_devolucao].filter(Boolean).map(function (t) { return '. ' + t; }).join('');
+      [['entrega', 'Termo de entrega em PDF']].concat(e.devolvido ? [['devolucao', 'Termo de devolução em PDF']] : []).forEach(function (t) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = t[1]; b.addEventListener('click', function () { baixarTermo(b, n, t[0]); }); linha.appendChild(b);
+      });
+      caixa.appendChild(nome); caixa.appendChild(quando); caixa.appendChild(linha); h.appendChild(caixa);
+    });
+  }
+  function baixarTermo(b, n, tipo) {
+    var texto = b.textContent; b.disabled = true; b.textContent = 'Gerando o PDF...';
+    fetch(location.pathname + 'termo.pdf?id=' + entrega.id + '&n=' + n + '&tipo=' + tipo).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+      var nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition')) || [0, 'termo.pdf'])[1];
+      return r.blob().then(function (c) { var a = document.createElement('a'); a.href = URL.createObjectURL(c); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); el('r-entrega').textContent = 'PDF salvo na pasta Downloads.'; });
+    }).catch(function (e) { el('r-entrega').textContent = e.message; }).then(function () { b.disabled = false; b.textContent = texto; });
+  }
+  document.querySelectorAll('[data-entrega]').forEach(function (b) { b.addEventListener('click', function () { abrirEntrega(JSON.parse(b.dataset.entrega)); el('d-entrega').showModal(); }); });
+  el('e-trocar').addEventListener('click', function () { modoEntrega(false); el('e-pessoa').focus(); });
+  el('d-entrega').addEventListener('close', function () { if (entrega.mudou) location.reload(); });
+  el('form-entrega').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var botao = el('e-salvar'), d = { id: entrega.id, data: el('e-data').value, obs: el('e-obs').value, pessoa: el('e-pessoa').value, setor: el('e-setor').value }, lista = entrega.entregas || []; botao.disabled = true;
+    chamar(devolvendo ? 'devolver' : 'entregar', d).then(function () {
+      if (lista[0] && !lista[0].devolvido) { lista[0].devolvido = d.data; if (devolvendo) lista[0].obs_devolucao = d.obs; }
+      if (!devolvendo) lista.unshift({ pessoa: d.pessoa.trim(), setor: d.setor.trim(), entregue: d.data, devolvido: '', obs: d.obs, obs_devolucao: '' });
+      var feito = devolvendo ? 'Devolução registrada.' : 'Entrega registrada. O termo para assinar está abaixo.';
+      abrirEntrega(Object.assign({}, entrega, { entregas: lista, mudou: true })); el('r-entrega').textContent = feito;
+    }).catch(function (e) { el('r-entrega').textContent = 'Não deu para registrar: ' + e.message + '.'; }).then(function () { botao.disabled = false; });
+  });
   el('importar').addEventListener('click', function () { el('arquivo').click(); });
   el('arquivo').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return; var leitor = new FileReader(); this.value = '';

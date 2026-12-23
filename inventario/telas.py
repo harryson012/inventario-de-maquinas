@@ -114,13 +114,13 @@ def _linha_ativo(a, este):
     modelo = f"{a['fabricante']} {a['modelo']}".strip()
     return (f"<tr data-situacao='{_e(situacao)}'><td><b>{_e(a['nome'] or modelo)}</b><small>{_e(detalhe)}</small>{sumido}</td>"
             f"<td>{_e(modelo)}<small>{_e(a['serie'] or 'Sem nº de série')}</small></td><td>{_e(a['responsavel'] or '-')}<small>{_e(a['setor'])}</small></td>"
-            f"<td>{_garantia(a, dados)}</td><td class='fixo fim'><button class='link' data-ativo='{dados}'>Editar</button></td></tr>")
+            f"<td>{_garantia(a, dados)}</td><td class='fixo fim'><button class='link' data-entrega='{dados}'>Entregas</button> &nbsp; <button class='link' data-ativo='{dados}'>Editar</button></td></tr>")
 
 
 def ativos(programa, inv):
     if programa["erro_ativos"]:
         return _tela(_titulo("Ativos", "Computadores, tablets e celulares, contados por modelo.")
-                     + f"<p class='nota erro'>{_e(programa['erro_ativos'])}. Confira a rede ou troque a pasta em Ajustes.</p>") + _janela_ativo()
+                     + f"<p class='nota erro'>{_e(programa['erro_ativos'])}. Confira a rede ou troque a pasta em Ajustes.</p>") + _janela_ativo() + _janela_entrega()
     lista, total = programa["ativos"], contagem(programa["ativos"])
     equipe = programa["config"]["pasta_equipe"]
     acoes = """<button class='btn' id='importar'>Importar planilha</button><input type='file' id='arquivo' accept='.xlsx,.csv' hidden>
@@ -144,7 +144,15 @@ def ativos(programa, inv):
         lado += "<h2>Ligado por USB agora</h2>" + "".join(
             f"<div class='pedido'><h3>{_e(p['modelo'])}</h3><div><button class='btn' data-ativo='{_e(json.dumps(_do_cabo(p), ensure_ascii=False))}'>Adicionar aos ativos</button></div></div>" for p in cabos)
     lado += "<h2>Todos os computadores</h2><p>Disco, memória, drivers e alertas de cada um, numa página só.</p><a class='btn' href='painel.html' target='_blank'>Abrir o painel das máquinas</a>"
-    return _tela("".join(partes), lado) + _janela_ativo()
+    return _tela("".join(partes), lado) + _janela_ativo() + _janela_entrega()
+
+
+def _janela_entrega():
+    return """<dialog id='d-entrega'><h2>Entrega e devolução</h2><p id='e-situacao'></p><form id='form-entrega'>
+<div class='campos' id='e-entregar'><label>Quem recebe<input class='campo' id='e-pessoa' maxlength='120'></label><label>Setor<input class='campo' id='e-setor' maxlength='120'></label></div>
+<div class='campos'><label>Data<input class='campo' id='e-data' type='date' required></label><label><span id='e-rotulo-obs'>Acessórios e estado</span><input class='campo' id='e-obs' maxlength='500' placeholder='Ex.: carregador e mouse, sem marcas'></label></div>
+<p class='recado' id='r-entrega' role='alert'></p><div class='botoes'><button type='button' class='btn' data-fechar>Fechar</button><button type='button' class='btn' id='e-trocar' hidden>Entregar a outra pessoa</button><button class='btn acao' id='e-salvar'>Registrar entrega</button></div></form>
+<div id='e-historico'></div></dialog>"""
 
 
 def _janela_ativo():

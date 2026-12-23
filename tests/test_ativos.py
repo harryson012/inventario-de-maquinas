@@ -104,7 +104,7 @@ def test_importar_excel_com_imei_numerico():
 def test_planilha_traz_a_contagem_e_nao_executa_formula():
     ativos.salvar_ativo({"tipo": "Celular", "fabricante": "X", "modelo": "=1+1", "quantidade": 3})
     livro = load_workbook(io.BytesIO(ativos.planilha(ativos.ler_todos())))
-    assert livro.sheetnames == ["Por modelo", "Por tipo", "Ativos"]
+    assert livro.sheetnames == ["Por modelo", "Por tipo", "Ativos", "Entregas"]
     folha = livro["Por modelo"]
     assert [c.value for c in folha[2]] == ["Celular", "X", "=1+1", 3] and folha["C2"].data_type == "s"
     assert folha["D3"].value == "=SUM(D2:D2)"
@@ -224,3 +224,34 @@ def test_deixa_a_lista_para_o_sistema_de_chamados():
     s.salvar_ativo({"tipo": "Celular", "modelo": "Galaxy A15", "serie": "R58"})
     maquinas = config.ler_json(config.pasta_dados() / "para-chamados.json")["maquinas"]
     assert {m["modelo"]: m["automatica"] for m in maquinas} == {"OptiPlex 3080": True, "Galaxy A15": False}
+
+
+def test_entrega_e_devolucao():
+    from inventario import termo
+    ativos.registrar_este_computador(pc("NOTE-1", "S1X"))
+    codigo = ativos.ler_todos()[0]["id"]
+    url = Servidor(pc("NOTE-1", "S1X")).iniciar()
+    with pytest.raises(ValueError):
+        ativos.devolver(codigo, {})
+    post(url + "entregar", {"id": codigo, "pessoa": "Ana <b>", "setor": "RH", "data": "2026-01-10", "obs": "carregador"})
+    ativos.registrar_este_computador(pc("NOTE-1", "S1X", usuario="outro"))  # a leitura seguinte não apaga
+    a, = ativos.ler_todos()
+    assert a["responsavel"] == "Ana <b>" and a["entregas"][0]["entregue"] == "2026-01-10"
+    for ruim in ({"pessoa": "Bia", "data": "2025-01-01"}, {"pessoa": "Bia", "data": "2999-01-01"}, {"pessoa": ""}):
+        with pytest.raises(ValueError):
+            ativos.entregar(codigo, ruim)
+    post(url + "entregar", {"id": codigo, "pessoa": "Bia", "setor": "Vendas", "data": "2026-03-01"})
+    a, = ativos.ler_todos()
+    assert [(e["pessoa"], e["devolvido"]) for e in a["entregas"]] == [("Bia", ""), ("Ana <b>", "2026-03-01")]
+    post(url + "devolver", {"id": codigo, "data": "2026-04-01", "obs": "tela riscada"})
+    a, = ativos.ler_todos()
+    assert a["entregas"][0]["devolvido"] == "2026-04-01" and a["setor"] == ""
+    entrega = termo.pagina(*ativos.buscar_entrega(codigo, 1))
+    assert "Termo de entrega" in entrega and "Ana &lt;b&gt;, RH" in entrega and "10 de janeiro de 2026" in entrega and "S1X" in entrega
+    devolucao = termo.pagina(*ativos.buscar_entrega(codigo, 0), devolucao=True)
+    assert "Termo de devolução" in devolucao and "tela riscada" in devolucao
+    folha = load_workbook(io.BytesIO(ativos.planilha(ativos.ler_todos())))["Entregas"]
+    assert [c.value for c in folha["D"]] == ["Pessoa", "Bia", "Ana <b>"]
+    for ruim in (9, -1):
+        with pytest.raises(ValueError):
+            ativos.buscar_entrega(codigo, ruim)
