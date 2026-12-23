@@ -30,6 +30,7 @@ def sem_dados_pessoais(inv):
     limpo["programas"] = []
     limpo["maquina"].update(serie="", uuid="")
     limpo["drivers"]["portateis"] = []
+    limpo["historico"] = {"mudancas": [], "ritmo": {}}  # traz nomes de programas
     return limpo
 
 

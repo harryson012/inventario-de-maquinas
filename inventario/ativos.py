@@ -11,8 +11,9 @@ import hashlib
 import io
 import re
 import uuid
+from calendar import monthrange
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from .config import carregar, gravar_json, ler_json, pasta_dados
@@ -20,8 +21,9 @@ from .maquina import TIPOS, nome_fabricante, util
 
 MARCA_EQUIPE = "inventario-equipe.json"  # numa pasta com este arquivo, o programa já sabe que ela é a da equipe
 TEXTOS = ("nome", "fabricante", "modelo", "serie", "responsavel", "setor", "patrimonio")
-DO_USUARIO = ("responsavel", "setor", "patrimonio")  # a coleta automática nunca apaga estes
+DO_USUARIO = ("responsavel", "setor", "patrimonio", "compra", "garantia_meses")  # a coleta automática nunca apaga estes
 DIAS_SEM_CONTATO = 30
+AVISO_GARANTIA = 60  # dias antes de vencer
 
 
 def pasta():
@@ -42,6 +44,29 @@ def _codigo(prefixo, *partes):
     return prefixo + hashlib.sha256("|".join(partes).lower().encode()).hexdigest()[:20]
 
 
+def _data_iso(texto):
+    """'02/02/2024' e '2024-02-02 00:00:00' viram '2024-02-02'. O que não é data vira ''."""
+    texto = str(texto or "").strip().split(" ")[0].split("T")[0]
+    for formato in ("%Y-%m-%d", "%d/%m/%Y", "%d/%m/%y"):
+        try:
+            data = datetime.strptime(texto, formato).date()
+            return data.isoformat() if data.year >= 1990 else ""
+        except ValueError:
+            pass
+    return ""
+
+
+def fim_da_garantia(ativo, hoje=None):
+    """(último dia, dias que faltam), ou None se a compra ou o prazo não foi informado."""
+    if not ativo["compra"] or not ativo["garantia_meses"]:
+        return None
+    compra = date.fromisoformat(ativo["compra"])
+    meses = compra.month - 1 + ativo["garantia_meses"]
+    ano, mes = compra.year + meses // 12, meses % 12 + 1
+    fim = date(ano, mes, min(compra.day, monthrange(ano, mes)[1]))
+    return fim, (fim - (hoje or date.today())).days
+
+
 def _limpar(dados):
     """Só os campos conhecidos, com tamanho limitado e nomes padronizados."""
     ativo = {k: " ".join(str(dados.get(k) or "").split())[:120] for k in TEXTOS}
@@ -52,6 +77,11 @@ def _limpar(dados):
         quantidade = int(float(str(dados.get("quantidade") or 1).replace(",", ".")))
     except (ValueError, OverflowError):
         quantidade = 1
+    ativo["compra"] = _data_iso(dados.get("compra"))
+    try:
+        ativo["garantia_meses"] = max(0, min(int(float(str(dados.get("garantia_meses") or 0).replace(",", "."))), 240))
+    except (ValueError, OverflowError):
+        ativo["garantia_meses"] = 0
     # Com número de série só pode ser um aparelho.
     ativo["quantidade"] = 1 if ativo["serie"] else max(1, min(quantidade, 100000))
     return ativo
@@ -79,7 +109,7 @@ def ler_todos():
         if outro:
             # O coletado no próprio computador vale mais; o outro completa o que faltar.
             melhor, resto = sorted((ativo, outro), key=lambda a: (a["origem"] != "automatico", a["baixado"]))
-            ativo = dict(melhor, **{k: melhor[k] or resto[k] for k in TEXTOS})
+            ativo = dict(melhor, **{k: melhor[k] or resto[k] for k in (*TEXTOS, "compra", "garantia_meses")})
         unicos[chave] = ativo
     return sorted(unicos.values(), key=lambda a: (TIPOS.index(a["tipo"]), a["fabricante"].lower(),
                                                   a["modelo"].lower(), a["nome"].lower()))
@@ -87,7 +117,8 @@ def ler_todos():
 
 NOMES_SAUDE = ("nomes_problema", "nomes_atualizar")
 MAXIMO_NOMES = 8
-NUMEROS_SAUDE = ("memoria_gb", "disco_uso_pct", "disco_livre_gb", "drivers_problema", "drivers_atualizar")
+NUMEROS_SAUDE = ("memoria_gb", "disco_uso_pct", "disco_livre_gb", "drivers_problema", "drivers_atualizar",
+                 "disco_falha", "antivirus_desligado", "windows_dias")
 
 
 def _ler_saude(bruto):
@@ -101,12 +132,20 @@ def _ler_saude(bruto):
 def _saude(inv, antes):
     """Resumo para o painel das máquinas. Sem consulta ao Windows Update, mantém o último número conhecido."""
     from .drivers import contar
+    from .saude import dias_sem_atualizar, problemas as problemas_de_saude
     disco = max(inv["discos"], key=lambda d: d["uso_pct"], default={})
     drivers = inv.get("drivers") or {"lista": [], "verificacao": "pulada"}
     total = contar(drivers)
     com_erro = [f"{d['dispositivo']} ({d['detalhe']})" for d in drivers["lista"] if d["situacao"] == "problema"]
     velhos = [f"{d['dispositivo']} (nova: {d['versao_nova'] or d['data_nova']})" for d in drivers["lista"] if d["tem_atualizacao"]]
+    seguranca = inv.get("saude") or {}
+    if seguranca.get("lida"):
+        achados = {codigo for codigo, _ in problemas_de_saude(seguranca)}
+        nova = {"disco_falha": int("disco_falha" in achados), "antivirus_desligado": int("antivirus" in achados), "windows_dias": dias_sem_atualizar(seguranca)}
+    else:
+        nova = {k: antes.get(k) for k in ("disco_falha", "antivirus_desligado", "windows_dias")}
     return {
+        **nova,
         "nomes_problema": com_erro[:MAXIMO_NOMES] if drivers["lista"] else antes.get("nomes_problema", []),
         "nomes_atualizar": velhos[:MAXIMO_NOMES] if drivers["verificacao"] == "ok" else antes.get("nomes_atualizar", []),
         "sistema": f"{inv['sistema']['sistema']} {inv['sistema']['versao']}", "memoria_gb": inv["hardware"]["memoria_total_gb"],
@@ -116,11 +155,15 @@ def _saude(inv, antes):
     }
 
 
+def codigo_deste(inv):
+    """Nome do arquivo deste computador na pasta de ativos."""
+    return _codigo("pc-", inv["maquina"]["serie"] or inv["maquina"]["uuid"] or inv["sistema"]["maquina"])
+
+
 def registrar_este_computador(inv):
     """Grava ou atualiza o arquivo deste computador. O nome é sempre o hostname."""
     maquina, sistema, hardware = inv["maquina"], inv["sistema"], inv["hardware"]
-    identidade = maquina["serie"] or maquina["uuid"] or sistema["maquina"]
-    arquivo = pasta() / (_codigo("pc-", identidade) + ".json")
+    arquivo = pasta() / f"{codigo_deste(inv)}.json"
     antes = ler_json(arquivo)
     ativo = _limpar(dict(maquina, nome=sistema["maquina"], responsavel=sistema["usuario"]))
     for campo in DO_USUARIO:
@@ -215,6 +258,7 @@ COLUNAS = {
     "nome": ("nome", "hostname", "host"), "responsavel": ("responsavel", "responsável", "usuario", "usuário", "colaborador"),
     "setor": ("setor", "departamento", "local", "localização"), "patrimonio": ("patrimonio", "patrimônio", "plaqueta"),
     "quantidade": ("quantidade", "qtd", "qtde"),
+    "compra": ("compra", "data da compra", "comprado em"), "garantia_meses": ("garantia (meses)", "garantia em meses", "meses de garantia"),
 }
 SINONIMOS_TIPO = {
     "smartphone": "Celular", "telefone": "Celular", "iphone": "Celular", "laptop": "Notebook", "computador": "Desktop",
@@ -272,12 +316,16 @@ def importar(nome, conteudo_base64):
         if outro:
             arquivo = _arquivo_existente(outro["id"])
             antes = ler_json(arquivo)
-            campos = DO_USUARIO if outro["origem"] == "automatico" else TEXTOS + ("tipo",)
+            campos = DO_USUARIO if outro["origem"] == "automatico" else TEXTOS + ("tipo", "compra", "garantia_meses")
             gravar_json(arquivo, dict(antes, **{k: ativo[k] for k in campos if ativo[k]}))
         else:
             gravar_json(pasta() / (_codigo("i-", chave) + ".json"),
                         dict(ativo, origem="manual", atualizado=_agora(), baixado=False))
     return {"importados": len(iguais), "ignoradas": ignoradas}
+
+
+def _data_br(iso):
+    return "/".join(reversed(iso.split("-"))) if iso else ""
 
 
 def planilha(ativos):
@@ -300,7 +348,7 @@ def planilha(ativos):
             f.cell(fim + 1, 1, "Total").font = Font(bold=True)
             f.cell(fim + 1, len(colunas), f"=SUM({letra}2:{letra}{max(fim, 2)})").font = Font(bold=True)
         for celula in f[1]:
-            celula.font, celula.fill = Font(bold=True), PatternFill("solid", fgColor="FFC928")
+            celula.font, celula.fill = Font(bold=True), PatternFill("solid", fgColor="DCE7FB")
         for m in range(1, len(colunas) + 1):
             largura = max(len(str(l[m - 1])) for l in [colunas, *linhas])
             f.column_dimensions[get_column_letter(m)].width = min(max(largura + 3, 12), 50)
@@ -312,9 +360,9 @@ def planilha(ativos):
           [[m["tipo"], m["fabricante"], m["modelo"], m["quantidade"]] for m in total["modelos"]], somar=True)
     folha("Por tipo", ["Tipo", "Quantidade"], [[t, n] for t, n in total["tipos"].items()], somar=True)
     folha("Ativos", ["Nome", "Tipo", "Fabricante", "Modelo", "Número de série", "Quantidade", "Responsável", "Setor",
-                     "Patrimônio", "Situação", "Origem", "Última atualização", "Detalhes"],
+                     "Patrimônio", "Comprado em", "Garantia até", "Situação", "Origem", "Última atualização", "Detalhes"],
           [[a["nome"], a["tipo"], a["fabricante"], a["modelo"], a["serie"], a["quantidade"], a["responsavel"], a["setor"],
-            a["patrimonio"], "Baixado" if a["baixado"] else "Em uso",
+            a["patrimonio"], _data_br(a["compra"]), f"{fim_da_garantia(a)[0]:%d/%m/%Y}" if fim_da_garantia(a) else "", "Baixado" if a["baixado"] else "Em uso",
             "Coletado no computador" if a["origem"] == "automatico" else "Cadastrado",
             a["atualizado"].replace("T", " "), a["detalhes"]] for a in ativos])
     saida = io.BytesIO()

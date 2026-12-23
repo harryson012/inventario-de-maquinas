@@ -13,6 +13,7 @@ import psutil
 
 from .drivers import coletar_drivers
 from .maquina import coletar_maquina
+from .saude import coletar_saude
 
 GB = 1024 ** 3
 
@@ -124,7 +125,7 @@ def coletar_basico(avisar=lambda etapa: None):
     for parte, etapa, coletar in (
         ("sistema", "Lendo o sistema", coletar_sistema), ("maquina", "Identificando o modelo da máquina", coletar_maquina),
         ("hardware", "Lendo processador e memória", coletar_hardware), ("discos", "Medindo os discos", coletar_discos),
-        ("rede", "Lendo a rede", coletar_rede), ("programas", "Listando os programas", coletar_programas),
+        ("saude", "Conferindo a saúde do disco, o antivírus e as atualizações", coletar_saude), ("rede", "Lendo a rede", coletar_rede), ("programas", "Listando os programas", coletar_programas),
     ):
         avisar(etapa)
         inv[parte] = coletar()

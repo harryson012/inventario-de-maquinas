@@ -19,7 +19,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import ativos, atualizar, chamados, coleta, config, drivers, enviar, fabricantes, instalar, instalar_drivers, janelas, loja, telas
+from . import ativos, atualizar, chamados, coleta, config, drivers, enviar, fabricantes, historico, instalar, instalar_drivers, janelas, loja, pedidos, telas
 from .bandeja import Bandeja
 from .painel import dos_ativos, gerar_painel
 from .relatorio import gerar_html, salvar_csv, salvar_html, salvar_json
@@ -28,6 +28,8 @@ ESPERA_ABRIR = 90   # segundos para a janela aparecer
 LEITURA_VELHA = 30 * 60    # segundos: ao abrir a janela depois disso, lê a máquina de novo
 ENTRE_ATIVOS = 3600        # segundos entre uma atualização da lista de ativos e outra, com a janela fechada
 ENTRE_BUSCAS = 6 * 3600    # segundos entre uma procura de versão nova e outra
+ESPERA_AVISO = 1    # segundos sem janela até avisar que o programa continua aberto
+ENTRE_PEDIDOS = 30  # segundos entre uma olhada nas respostas da equipe e outra
 ESPERA_FECHAR = 8   # segundos sem janela até o programa fechar (recarregar a página leva menos que isso)
 
 
@@ -42,11 +44,12 @@ class Servidor:
         self.ler_ao_abrir = False  # ligado pelo programa: a leitura começa quando a janela aparece
         self.lido_em = time.monotonic() if inv else None
         self.em_fundo = em_fundo
-        self.teve_janela = False
+        self.avisar_ao_fechar = False  # ligado quando a janela abre, para avisar uma vez a cada vez que ela fecha
         self.coleta = {"fase": "pronto" if inv else "coletando", "etapas": [], "mensagem": ""}
         self.estado = {"fase": "parado", "pct": 0, "mensagem": ""}
         self.estado_drivers = self.estado_ferramenta = {"fase": "fim"}
         self.trava = threading.Lock()
+        self.trava_pedidos = threading.Lock()
         self.instalando = False  # drivers ou ferramenta em instalação: não pode fechar no meio
         self.janelas = 0
         self.sem_janela_desde = time.monotonic() + ESPERA_ABRIR - ESPERA_FECHAR
@@ -80,14 +83,18 @@ class Servidor:
             self.bandeja.mostrar()
         tentativas = 20 if self.em_fundo else 1  # ao ligar o Windows, a rede demora um pouco
         proximos_ativos = time.monotonic() + (0 if self.em_fundo else ENTRE_ATIVOS)
-        proxima_busca = time.monotonic() + 60
+        proxima_busca, proximos_pedidos = time.monotonic() + 60, time.monotonic() + 5
         while not self.fim.wait(1):
             ocupado = self.estado["fase"] in ("baixando", "pronto") or self.instalando
+            if time.monotonic() > proximos_pedidos:
+                proximos_pedidos = time.monotonic() + ENTRE_PEDIDOS
+                threading.Thread(target=self._avisar_respostas, daemon=True).start()
+            if self.estado["fase"] not in ("baixando", "pronto"):
+                self._avisar_que_continua()
             if self.janelas or ocupado or time.monotonic() - self.sem_janela_desde <= ESPERA_FECHAR:
                 continue
             if not self.bandeja.visivel:
                 break
-            self._avisar_relogio()
             if time.monotonic() > proximos_ativos:
                 proximos_ativos = time.monotonic() + ENTRE_ATIVOS
                 threading.Thread(target=atualizar_ativos, args=(tentativas,), daemon=True).start()
@@ -101,11 +108,29 @@ class Servidor:
         time.sleep(0.5)  # dá tempo de o ícone sumir
         shutil.rmtree(self.print.parent, ignore_errors=True)
 
-    def _avisar_relogio(self):
-        if self.teve_janela and not config.carregar()["avisou_relogio"]:
-            config.salvar(avisou_relogio="sim")
-            self.bandeja.avisar("O Inventário de Máquinas continua aberto",
-                                "Clique no ícone para abrir. Para sair de vez: botão direito no ícone > Sair.")
+    def _avisar_que_continua(self):
+        """Toda vez que a pessoa fecha a janela. Recarregar a página também derruba a conexão, mas aí a janela continua lá."""
+        if (self.avisar_ao_fechar and self.bandeja.visivel and not self.janelas
+                and time.monotonic() - self.sem_janela_desde > ESPERA_AVISO and not janelas.abertas()):
+            self.avisar_ao_fechar = False
+            texto = "Ele continua aberto, minimizado aqui ao lado do relógio."
+            if self.instalando:
+                texto += " A instalação continua."
+            self.bandeja.avisar("O Inventário de Máquinas ainda está aberto",
+                                texto + "\nClique no ícone para abrir. Para sair de vez: botão direito no ícone > Sair.")
+
+    def _avisar_respostas(self):
+        """Avisa quando a equipe recebe, atende ou resolve um pedido de ajuda feito neste computador."""
+        if self.trava_pedidos.acquire(blocking=False):  # rede lenta: a olhada anterior pode não ter terminado
+            try:
+                if pedidos.esperando():
+                    for p in pedidos.meus()[1][:3]:
+                        self.bandeja.avisar(*pedidos.aviso(p))
+                        self.fim.wait(7)
+            except OSError:
+                pass
+            finally:
+                self.trava_pedidos.release()
 
     # ---------- coleta e páginas ----------
 
@@ -120,6 +145,7 @@ class Servidor:
         try:
             inv = coleta.coletar_basico(avisar)
             inv["atualizado_de"] = self.veio_de
+            inv["historico"] = historico.anotar(inv)
             avisar("Lendo os drivers")
             inv["drivers"], instalados = drivers.ler_instalados(inv["maquina"])
             avisar("Atualizando a lista de ativos")
@@ -162,13 +188,15 @@ class Servidor:
             self._ler_se_precisar()
         if self.inv is None:
             return telas.abertura(preferencias)
-        programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(),
+        programa = {"config": preferencias, "ativos": [], "erro_ativos": "", "inicio": instalar.ler_inicio(), "pedidos": pedidos.meus()[0],
                     "instalado": instalar.esta_instalado(), "no_exe": instalar.no_exe(),
                     "loja": loja.na_loja()}
         try:
             programa["ativos"] = ativos.ler_todos()
         except (OSError, RuntimeError) as erro:
             programa["erro_ativos"] = str(erro)
+        codigo = ativos.codigo_deste(self.inv)
+        programa["este"] = next((a for a in programa["ativos"] if a["id"] == codigo), None)
         pagina = gerar_html(self.inv, programa)
         self.inv.pop("atualizado_de", None)  # as novidades aparecem uma vez só
         return pagina
@@ -188,7 +216,7 @@ class Servidor:
     # ---------- o que os botões fazem ----------
 
     def ver_coleta(self, _dados):
-        return self.coleta
+        return dict(self.coleta, aviso=self.bandeja.ultimo_aviso)
 
     def verificar_drivers(self, _dados):
         """Lê tudo de novo, mantendo a tela aberta."""
@@ -251,6 +279,22 @@ class Servidor:
 
     def ver_ferramenta(self, _dados):
         return self.estado_ferramenta
+
+    def pedir_ajuda(self, dados):
+        if self.inv is None:
+            raise RuntimeError("espere a leitura da máquina terminar")
+        return pedidos.enviar(dados, ativos.codigo_deste(self.inv), self.inv["sistema"]["maquina"])
+
+    def ver_pedidos(self, _dados):
+        return {"lista": telas.lista_pedidos(pedidos.meus()[0])}
+
+    def abrir_no_windows(self, dados):
+        """Telas do Windows que resolvem um problema. Só estas: o endereço nunca vem da página."""
+        onde = {"espaco": "ms-settings:storagesense", "seguranca": "windowsdefender:", "atualizar": "ms-settings:windowsupdate"}.get(dados.get("qual"))
+        if not onde or not hasattr(os, "startfile"):
+            raise RuntimeError("só funciona no Windows")
+        os.startfile(onde)
+        return {"ok": True}
 
     def reiniciar(self, _dados):
         if sys.platform != "win32":
@@ -395,7 +439,7 @@ class Servidor:
                  "instalar": self.instalar_programa, "so-abrir": self.so_abrir, "sair": self.sair, "chamados": self.enviar_chamados,
                  "drivers-instalar": self.instalar_drivers, "drivers-estado": self.ver_drivers, "reiniciar": self.reiniciar,
                  "verificar-drivers": self.verificar_drivers, "ferramenta": self.instalar_ferramenta,
-                 "ferramenta-estado": self.ver_ferramenta,
+                 "ferramenta-estado": self.ver_ferramenta, "pedir": self.pedir_ajuda, "pedidos": self.ver_pedidos, "abrir": self.abrir_no_windows,
                  "versao": self.versao, "atualizar": self.atualizar, "progresso": self.progresso,
                  "print": self.tirar_print, "relatorio": self.enviar_relatorio}
 
@@ -450,7 +494,7 @@ class Servidor:
                 self.end_headers()
                 with servidor.trava:
                     servidor.janelas += 1
-                    servidor.teve_janela = True
+                    servidor.avisar_ao_fechar = True
                 try:
                     while not servidor.fim.wait(1.5):
                         self.wfile.write(b": aberto\n\n")
@@ -468,7 +512,7 @@ class Servidor:
                 if not acao:
                     return self._responder(b"{}", codigo=404)
                 try:
-                    tamanho = min(int(self.headers.get("Content-Length") or 0), 12_000_000 if rota == "importar" else 20000)
+                    tamanho = min(int(self.headers.get("Content-Length") or 0), {"importar": 12_000_000, "pedir": 14_000_000}.get(rota, 20000))
                     resposta, codigo = acao(json.loads(self.rfile.read(tamanho) or b"{}")), 200
                 except Exception as erro:
                     resposta, codigo = {"erro": str(erro)}, 500
@@ -483,6 +527,7 @@ class Servidor:
 def atualizar_ativos(tentativas):
     """Lê o básico deste computador e atualiza a lista de ativos, sem consultar a internet nem abrir janela."""
     inv = coleta.coletar_basico()
+    historico.anotar(inv)
     inv["drivers"] = drivers.coletar_drivers(inv["maquina"], consultar_internet=False)
     for n in range(tentativas):  # a rede pode demorar um pouco depois de ligar
         try:

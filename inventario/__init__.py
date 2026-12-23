@@ -1,14 +1,13 @@
 """Inventário de máquinas: coleta dados de um computador e gera relatórios."""
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"
 
 # Aparece na tela depois de atualizar.
 NOVIDADES = [
-    "Continua aberto ao lado do relógio quando você fecha a janela. Para sair de vez: botão direito no ícone > Sair.",
-    "Atualiza sozinho quando a janela está fechada. Dá para desligar em Ajustes.",
-    "O Sistema de Chamados recebe sozinho os problemas de cada máquina e abre o chamado com um clique.",
-    "O envio para o Sistema de Chamados leva também o nome dos drivers com problema.",
-    "Ao atualizar, a janela da versão anterior fecha sozinha.",
-    "Painel das máquinas: todos os computadores da equipe juntos, com disco, memória, drivers e alertas (aba Ativos).",
-    "Envio das máquinas para o Sistema de Chamados, para escolher a máquina ao abrir um chamado (aba Ajustes).",
+    "Visual novo, igual ao do Sistema de Chamados: o problema mais grave desta máquina fica em destaque.",
+    "Pedir ajuda: escreva o que está acontecendo, cole um print, e o pedido vira chamado para a equipe. A resposta aparece na mesma tela.",
+    "Saúde do disco, antivírus e atualizações do Windows, com aviso quando algo está errado.",
+    "O que mudou na máquina: memória, discos e programas, e em quantos dias o disco enche.",
+    "Garantia: informe a data da compra em Ativos e veja o que vence nos próximos 60 dias.",
+    "Toda vez que você fecha a janela, um aviso mostra que o programa ainda está aberto ao lado do relógio.",
 ]

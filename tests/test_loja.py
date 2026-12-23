@@ -14,13 +14,13 @@ def na_loja(monkeypatch):
 def test_versao_comum_continua_completa():
     assert not loja.na_loja()
     pagina = Servidor(inventario(lista_com_oferta(), fabricante="Dell")).pagina()
-    assert f"data-uid='{UID}'" in pagina and "class='btn mini ferramenta'" in pagina and 'id="b-atualizar" title' in pagina
+    assert f"data-uid='{UID}'" in pagina and "class='btn ferramenta'" in pagina and 'id="b-atualizar" title' in pagina
 
 
 def test_versao_da_loja_nao_instala_nada(na_loja):
     s = Servidor(inventario(lista_com_oferta(), fabricante="Dell"))
     pagina = s.pagina()
-    assert "data-uid=" not in pagina and "class='btn mini ferramenta'" not in pagina
+    assert "data-uid=" not in pagina and "class='btn ferramenta'" not in pagina
     assert "ms-settings:windowsupdate-optionalupdates" in pagina and "https://www.dell.com/support/drivers" in pagina
     assert 'id="b-atualizar" hidden' in pagina and "ms-settings:startupapps" in pagina and "Verificar de novo" in pagina
     url = s.iniciar()

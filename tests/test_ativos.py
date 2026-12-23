@@ -139,10 +139,10 @@ def test_paginas_do_programa(monkeypatch):
             break
         time.sleep(0.05)
     pagina = ler().decode()
-    assert "id='v-ativos'" in pagina and "id='v-ajustes'" in pagina
-    post(url + "config", {"cor": "azul", "modo": "escuro", "pasta_equipe": "/x"})
-    assert config.carregar() == dict(config.PADRAO, cor="azul", modo="escuro")
-    assert 'data-cor="azul" data-modo="escuro"' in ler().decode()
+    assert "id='v-ativos'" in pagina and "id='v-ajuda'" in pagina and "id='v-ajustes'" in pagina
+    post(url + "config", {"cor": "verde", "modo": "escuro", "pasta_equipe": "/x"})
+    assert config.carregar() == dict(config.PADRAO, cor="verde", modo="escuro")
+    assert 'data-cor="verde" data-modo="escuro"' in ler().decode()
     post(url + "ativo", {"tipo": "Celular", "modelo": "<b>x</b>"})
     assert "<b>x</b>" not in ler().decode()
     assert ler("ativos.xlsx")[:2] == b"PK"
@@ -165,7 +165,7 @@ def test_fecha_quando_a_janela_fecha(monkeypatch):
 
 class BandejaFalsa:
     def __init__(self):
-        self.visivel, self.avisos = False, []
+        self.visivel, self.avisos, self.ultimo_aviso = False, [], ""
 
     def mostrar(self):
         self.visivel = True
@@ -177,14 +177,26 @@ class BandejaFalsa:
         self.avisos.append(titulo)
 
 
-def test_continua_ao_lado_do_relogio(monkeypatch):
+def test_avisa_toda_vez_que_a_janela_fecha(monkeypatch):
+    abertas = []
     monkeypatch.setattr("inventario.servidor.ESPERA_FECHAR", 0)
+    monkeypatch.setattr("inventario.servidor.ESPERA_AVISO", -1)
+    monkeypatch.setattr("inventario.janelas.abertas", lambda: abertas)
     s = Servidor(INVENTARIO_FALSO)
-    s.bandeja, s.sem_janela_desde, s.teve_janela = BandejaFalsa(), 0, True
-    espera = threading.Thread(target=s.esperar_fechar)
+    s.bandeja, s.sem_janela_desde = BandejaFalsa(), 0
+    espera = threading.Thread(target=s.esperar_fechar, daemon=True)
     espera.start()
-    time.sleep(3.5)
-    assert espera.is_alive() and s.bandeja.visivel and len(s.bandeja.avisos) == 1  # avisa uma vez só
+    time.sleep(1.5)
+    assert not s.bandeja.avisos  # abriu junto com o Windows, sem janela: não incomoda
+    for vez in (1, 2):
+        abertas.append(1)
+        s.avisar_ao_fechar = True
+        time.sleep(1.5)
+        assert len(s.bandeja.avisos) == vez - 1  # a página recarregou, mas a janela continua
+        abertas.clear()
+        time.sleep(2.5)
+        assert len(s.bandeja.avisos) == vez and "ainda está aberto" in s.bandeja.avisos[-1]
+    assert espera.is_alive() and s.bandeja.visivel
     s.sair({})
     espera.join(10)
     assert not espera.is_alive() and not s.bandeja.visivel

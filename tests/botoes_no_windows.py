@@ -125,13 +125,27 @@ ativo = json.loads(gravados[0].read_text(encoding="utf-8"))
 print({k: ativo[k] for k in ("nome", "tipo", "fabricante", "modelo", "serie", "detalhes")})
 assert ativo["nome"] == socket.gethostname()
 post(url + "ativo", {"tipo": "Celular", "fabricante": "Samsung", "modelo": "Galaxy A15", "quantidade": 4})
-assert "5 ativos em uso, de 2 modelos" in pagina(url)
+assert "5 ativos em uso" in pagina(url)
 assert urllib.request.urlopen(url + "ativos.xlsx").read(2) == b"PK"
 copia = post(url + "distribuir")["caminho"]
 assert Path(copia).stat().st_size == exe.stat().st_size
-post(url + "config", {"cor": "azul"})
-assert 'data-cor="azul"' in pagina(url)
+post(url + "config", {"cor": "verde"})
+assert 'data-cor="verde"' in pagina(url)
 ok("aba Ativos, pasta da equipe, planilha e cor")
+
+# Saúde, histórico e pedido de ajuda, com o Windows respondendo de verdade
+inv = json.loads(next((Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/relatorios")).glob("*.json")).read_text(encoding="utf-8"))
+print("SAUDE", json.dumps(inv["saude"]))
+assert inv["saude"]["lida"] and inv["saude"]["windows"]["ultima"], "não leu a saúde da máquina"
+assert Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/historico.json").is_file()
+post(url + "pedir", {"descricao": "Teste do pedido de ajuda", "nome": "Ana", "setor": "RH", "urgente": True})
+pedido, = (equipe / "pedidos").glob("*.json")
+post(url + "pedidos")
+conteudo = json.loads(pedido.read_text(encoding="utf-8"))
+pedido.write_text(json.dumps(dict(conteudo, resposta={"chamado": 9, "situacao": "em_atendimento", "tecnico": "Harry", "solucao": "", "atualizado": ""})), encoding="utf-8")
+esperar(lambda: post(url + "coleta")["aviso"] == "Harry está atendendo seu pedido", 50, "não avisou que o pedido está sendo atendido")
+assert "Harry est" in post(url + "pedidos")["lista"]
+ok("saude da maquina, historico e pedido de ajuda com a resposta")
 
 # 3. Print e área de transferência
 post(url + "print", {"vista": "drivers"})
@@ -158,7 +172,8 @@ def fechou():
         ["tasklist", "/fi", "imagename eq InventarioDeMaquinas.exe"], capture_output=True, text=True).stdout
 
 
-time.sleep(14)
+esperar(lambda: post(url + "coleta")["aviso"] == "O Inventário de Máquinas ainda está aberto", 12, "não avisou que continua aberto")
+time.sleep(12)
 relogio = achar_relogio()
 assert not fechou() and relogio, "deveria continuar ao lado do relógio"
 AVISO.unlink(missing_ok=True)

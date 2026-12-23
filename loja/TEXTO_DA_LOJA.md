@@ -18,7 +18,9 @@ O Inventário de Máquinas usa o Microsoft Edge, que já vem no Windows, para mo
 
 Saiba o que tem em cada computador da equipe e quantos aparelhos de cada modelo existem.
 
-O programa lê o computador onde está instalado e mostra modelo, número de série, processador, memória, discos, rede, programas e drivers. Na aba Drivers, ele avisa quais aparelhos estão com erro, quais estão sem driver e quais têm versão mais nova no Windows Update, com o caminho para atualizar.
+O programa lê o computador onde está instalado e mostra modelo, número de série, processador, memória, discos, rede, programas e drivers. Na aba Drivers, ele avisa quais aparelhos estão com erro, quais estão sem driver e quais têm versão mais nova no Windows Update, com o caminho para atualizar. Também mostra a saúde do disco, se o antivírus está ligado, há quanto tempo o Windows não atualiza e o que mudou na máquina.
+
+Com o botão Pedir ajuda, a pessoa descreve o problema e cola um print. O pedido fica na pasta da equipe, para quem atende com o Sistema de Chamados.
 
 Na aba Ativos, ele conta computadores, tablets e celulares por modelo. Escolha uma pasta que todos acessem, na rede ou no OneDrive, e cada computador com o programa entra na lista sozinho. Celulares e tablets entram por cadastro, por planilha ou ligados pelo cabo USB. O número de série evita contar o mesmo aparelho duas vezes.
 
@@ -28,6 +30,9 @@ O programa não instala drivers: ele mostra o que falta e abre a página certa d
 
 - Ficha do computador: modelo, número de série, processador, memória e discos
 - Verificação de drivers desatualizados, com erro ou ausentes
+- Saúde do disco, antivírus e atualizações do Windows
+- Garantia de cada aparelho, com aviso antes de vencer
+- Pedido de ajuda para a equipe, com print
 - Contagem de computadores, tablets e celulares por modelo
 - Lista única da equipe numa pasta compartilhada
 - Importação de planilha e relatório em Excel
@@ -43,4 +48,4 @@ This is a packaged desktop (Win32) app written in Python. It needs full trust to
 
 ## Observações para a certificação
 
-No account or special hardware is needed. The app opens a local page (127.0.0.1) in a Microsoft Edge app window and exits when that window is closed. The driver check needs internet access and may take a few minutes; the other tabs work meanwhile. The team folder in Ajustes (Settings) is optional: any existing local folder can be used to test it.
+No account or special hardware is needed. The app opens a local page (127.0.0.1) in a Microsoft Edge app window and stays in the notification area when that window is closed (right-click the icon > Sair to exit). The driver check needs internet access and may take a few minutes; the other tabs work meanwhile. The team folder in Ajustes (Settings) is optional: any existing local folder can be used to test it.

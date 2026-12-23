@@ -5,7 +5,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .ativos import DIAS_SEM_CONTATO, dias_sem_contato
-from .relatorio import LIMITE_DISCO_PCT, LIMITE_MEMORIA_GB, _barra, _e, _num, _numero, _tabela, moldura
+from .relatorio import BOTAO_MODO, LIMITE_DISCO_PCT, LIMITE_MEMORIA_GB, _barra, _chip, _e, _num, _quantos, _tabela, _tela, _titulo, moldura
+from .saude import DIAS_SEM_ATUALIZAR
 from .visual import SCRIPT
 
 
@@ -61,6 +62,10 @@ def dos_ativos(ativos):
 def alertas_da_maquina(maquina):
     """Lista de (tipo, texto) do que precisa de atenção."""
     s, avisos = maquina["saude"], []
+    if s.get("disco_falha"):
+        avisos.append(("Disco falhando", "Saúde do disco: com sinal de falha"))
+    if s.get("antivirus_desligado"):
+        avisos.append(("Segurança", "Antivírus desligado"))
     if (s.get("disco_uso_pct") or 0) >= LIMITE_DISCO_PCT:
         avisos.append(("Disco cheio", f"Disco com {_num(s['disco_uso_pct'])}% de uso"))
     if s.get("memoria_gb") and s["memoria_gb"] < LIMITE_MEMORIA_GB:
@@ -69,6 +74,8 @@ def alertas_da_maquina(maquina):
         avisos.append(("Drivers", f"Drivers com problema: {s['drivers_problema']}"))
     if s.get("drivers_atualizar"):
         avisos.append(("Drivers", f"Drivers para atualizar: {s['drivers_atualizar']}"))
+    if (s.get("windows_dias") or 0) > DIAS_SEM_ATUALIZAR:
+        avisos.append(("Segurança", f"Windows sem atualizar há {s['windows_dias']} dias"))
     dias = dias_sem_contato(maquina)
     if dias > DIAS_SEM_CONTATO:
         avisos.append(("Sem contato", f"Sem contato há {dias} dias"))
@@ -89,7 +96,7 @@ def _linha(maquina, avisos):
     return (f"<tr data-situacao='{'alerta' if avisos else 'ok'}'><td><b>{_e(maquina['nome'])}</b><small>{_e(maquina['tipo'])}</small></td>"
             f"<td>{_e(maquina['modelo'] or '-')}<small>{_e(maquina['serie'])}</small></td><td>{_e(s.get('sistema') or '-')}</td><td>{dono}</td>"
             f"<td class='fixo'>{memoria}</td><td class='col-disco'>{disco}</td>"
-            f"<td>{f'<ul class=avisos>{lista}</ul>' if lista else 'Nenhum'}</td><td class='fixo'>{quando}</td></tr>")
+            f"<td>{f'<ul class=avisos>{lista}</ul>' if lista else '<span class=suave>Nenhum</span>'}</td><td class='fixo'>{quando}</td></tr>")
 
 
 def gerar_painel(maquinas, config=None):
@@ -99,22 +106,15 @@ def gerar_painel(maquinas, config=None):
         return sum(any(t == tipo for t, _ in a) for a in avisos)
     com_alerta = sum(bool(a) for a in avisos)
     agora = datetime.now().strftime("%d/%m/%Y %H:%M")
-    selo = f"<b>{com_alerta}</b>com alerta" if com_alerta else "<b>✓</b>nenhum alerta"
-    corpo = f"""<div class='vista' id='v-painel'><section class='destaque'><div><div class='sobre'>Painel de {agora}</div>
-<h1>{len(maquinas)} {'máquina' if len(maquinas) == 1 else 'máquinas'}</h1><div>Todos os computadores juntos, com o último dado que cada um enviou</div></div><div class='selo'>{selo}</div></section>
-<section class='numeros'>{_numero('c-verm' if com('Disco cheio') else 'c-verd', 'discos', com('Disco cheio'), 'com disco cheio')}
-{_numero('c-lar' if com('Pouca memória') else 'c-verd', 'memoria', com('Pouca memória'), 'com pouca memória')}
-{_numero('c-lar' if com('Drivers') else 'c-verd', 'drivers', com('Drivers'), 'com drivers para resolver')}
-{_numero('c-ama' if com('Sem contato') else 'c-verd', 'alerta', com('Sem contato'), f'sem contato há mais de {DIAS_SEM_CONTATO} dias')}</section>"""
+    totais = [("Com alerta", com_alerta), ("Disco cheio", com("Disco cheio")), ("Disco falhando", com("Disco falhando")), ("Segurança", com("Segurança")),
+              ("Pouca memória", com("Pouca memória")), ("Drivers para resolver", com("Drivers")), (f"Sem contato há mais de {DIAS_SEM_CONTATO} dias", com("Sem contato"))]
+    corpo = _titulo(_quantos(len(maquinas), "máquina", "máquinas"), f"Todos os computadores juntos, com o último dado que cada um enviou. Painel de {agora}")
+    corpo += "<div class='totais'>" + "".join(f"<div>{nome}<b>{n}</b></div>" for nome, n in totais) + "</div>"
     if maquinas:
-        chips = (f"<button class='chip' data-situacao='' aria-pressed='true'>Todas ({len(maquinas)})</button>"
-                 f"<button class='chip' data-situacao='alerta' aria-pressed='false'>Com alerta ({com_alerta})</button>"
-                 f"<button class='chip' data-situacao='ok' aria-pressed='false'>Sem alerta ({len(maquinas) - com_alerta})</button>")
+        chips = _chip("", f"Todas {len(maquinas)}", True) + _chip("alerta", f"Com alerta {com_alerta}") + _chip("ok", f"Sem alerta {len(maquinas) - com_alerta}")
         ordem = sorted(range(len(maquinas)), key=lambda n: (-len(avisos[n]), maquinas[n]["nome"].lower()))
         corpo += _tabela("máquina", ["Nome", "Modelo", "Sistema", "Responsável", "Memória", "Disco", "Alertas", "Último contato"],
                          "".join(_linha(maquinas[n], avisos[n]) for n in ordem), chips)
     else:
         corpo += "<p>Nenhum computador na lista ainda.</p>"
-    modo = ("<button class='modo' style='margin-left:auto' aria-label='Trocar entre modo claro e escuro' title='Modo claro ou escuro'>"
-            "<svg class='ic' viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 3v18a9 9 0 0 0 0-18z' fill='currentColor'/></svg></button>")
-    return moldura("Painel das máquinas", "", corpo + "</div>", [SCRIPT], config, modo)
+    return moldura("Painel das máquinas", "", f"<main class='vista' id='v-painel'>{_tela(corpo)}</main>", [SCRIPT], config, f"<div class='icones'>{BOTAO_MODO}</div>")
