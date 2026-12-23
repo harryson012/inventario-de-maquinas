@@ -673,13 +673,15 @@ class Servidor:
             def do_POST(self):
                 rota = self._rota()
                 acao = acoes.get(rota)
+                # Lê antes de recusar: responder com dados por ler faz o Windows derrubar a conexão.
+                tamanho = min(int(self.headers.get("Content-Length") or 0), {"importar": 12_000_000, "pedir": 14_000_000}.get(rota, 20000))
+                enviado = self.rfile.read(tamanho)
                 if not acao:
                     return self._responder(b"{}", codigo=404)
                 try:
                     if rota in COM_LOGIN:
                         servidor.exigir_conta(rota in SO_ADMIN)
-                    tamanho = min(int(self.headers.get("Content-Length") or 0), {"importar": 12_000_000, "pedir": 14_000_000}.get(rota, 20000))
-                    resposta, codigo = acao(json.loads(self.rfile.read(tamanho) or b"{}")), 200
+                    resposta, codigo = acao(json.loads(enviado or b"{}")), 200
                 except SemLogin as erro:
                     resposta, codigo = {"erro": str(erro)}, 401
                 except Exception as erro:
