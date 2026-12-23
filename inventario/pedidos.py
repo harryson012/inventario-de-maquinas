@@ -114,8 +114,43 @@ def meus():
     return lista, mudaram
 
 
+def avaliado(pedido):
+    """A avaliação que vale para o fechamento de agora, ou None. A de antes de reabrir não conta."""
+    a, r = pedido.get("avaliacao"), pedido.get("resposta") or {}
+    return a if isinstance(a, dict) and r.get("situacao") == RESOLVIDO and str(a.get("quando") or "") >= r.get("atualizado", "") else None
+
+
+def avaliar(codigo, dados):
+    """Diz à equipe se resolveu. O Sistema de Chamados lê este arquivo, guarda a nota e reabre o que não foi resolvido."""
+    resolvido, comentario = dados.get("resolvido") is True, str(dados.get("comentario") or "").strip()[:1000]
+    try:
+        nota = max(0, min(int(dados.get("nota") or 0), 5))
+    except (TypeError, ValueError):
+        nota = 0
+    if resolvido and not nota:
+        raise ValueError("escolha uma nota de 1 a 5")
+    if not resolvido and len(comentario) < 3:
+        raise ValueError("escreva o que ainda está errado")
+    with trava:
+        salvo, lista = _salvos()
+        pedido = next((p for p in lista if p["id"] == codigo), None)
+        if not pedido or (pedido.get("resposta") or {}).get("situacao") != RESOLVIDO:
+            raise ValueError("esse pedido não está mais fechado")
+        if avaliado(pedido):
+            raise ValueError("esse atendimento já foi avaliado")
+        # O relógio deste computador pode estar atrás do da equipe
+        quando = max(datetime.now().isoformat(timespec="seconds"), pedido["resposta"]["atualizado"])
+        try:
+            config.gravar_json(pasta() / f"{codigo}.avaliacao", {"resolvido": resolvido, "nota": nota, "comentario": comentario, "quando": quando})
+        except OSError as erro:
+            raise RuntimeError("não deu para gravar na pasta da equipe") from erro
+        pedido["avaliacao"] = {"resolvido": resolvido, "nota": nota, "quando": quando}
+        config.gravar_json(config.pasta_dados() / MEUS, dict(salvo, pedidos=lista))
+    return {"ok": True}
+
+
 def esperando():
-    return any((p.get("resposta") or {}).get("situacao") != RESOLVIDO for p in _salvos()[1])
+    return any((p.get("resposta") or {}).get("situacao") != RESOLVIDO or (avaliado(p) or {}).get("resolvido") is False for p in _salvos()[1])
 
 
 def aviso(pedido):

@@ -55,7 +55,19 @@ def do_csv(caminho):
 
 def dos_ativos(ativos):
     """Só os computadores que rodam o programa: os outros aparelhos não têm disco nem drivers para mostrar."""
-    return [dict(a, modelo=f"{a['fabricante']} {a['modelo']}".strip()) for a in ativos
+    from . import programas
+    from .bateria import RUIM
+    try:
+        indevidos = programas.indevidos(programas.da_equipe(ativos))
+    except (OSError, RuntimeError):
+        indevidos = {}
+
+    def extras(a):
+        """Avisos só para quem cuida do inventário: não viram chamado sozinhos."""
+        nomes, b = indevidos.get(a["id"], []), a["saude"].get("bateria_pct")
+        return ([("Programas", "Não deveria estar instalado: " + ", ".join(nomes[:5]))] if nomes else []) + (
+            [("Bateria", f"Bateria com {b}% da capacidade original")] if b and b < RUIM else [])
+    return [dict(a, modelo=f"{a['fabricante']} {a['modelo']}".strip(), extras=extras(a)) for a in ativos
             if a["origem"] == "automatico" and not a["baixado"]]
 
 
@@ -101,7 +113,7 @@ def _linha(maquina, avisos):
 
 def gerar_painel(maquinas, config=None):
     """Página completa, que também funciona salva em arquivo."""
-    avisos = [alertas_da_maquina(m) for m in maquinas]
+    avisos = [alertas_da_maquina(m) + m.get("extras", []) for m in maquinas]
     def com(tipo):
         return sum(any(t == tipo for t, _ in a) for a in avisos)
     com_alerta = sum(bool(a) for a in avisos)

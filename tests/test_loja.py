@@ -2,7 +2,7 @@ import pytest
 
 from inventario import config, instalar, instalar_drivers, loja
 from inventario.servidor import Servidor
-from tests.test_botoes import post
+from tests.test_botoes import logado, post
 from tests.test_instalar_drivers import UID, inventario, lista_com_oferta
 
 
@@ -18,7 +18,7 @@ def test_versao_comum_continua_completa():
 
 
 def test_versao_da_loja_nao_instala_nada(na_loja):
-    s = Servidor(inventario(lista_com_oferta(), fabricante="Dell"))
+    s = logado(inventario(lista_com_oferta(), fabricante="Dell"))
     pagina = s.pagina()
     assert "data-uid=" not in pagina and "class='btn mini ferramenta'" not in pagina
     assert "ms-settings:windowsupdate-optionalupdates" in pagina and "https://www.dell.com/support/drivers" in pagina

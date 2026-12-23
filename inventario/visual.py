@@ -143,7 +143,12 @@ td.qtd { font:900 18px/1 var(--titulo); text-align:right; } th.qtd { text-align:
 .critica { color:var(--vermelho); font-weight:800; } html[data-modo=escuro] .critica { color:#ff9d94; } .garantia { font-weight:600; }
 .lista li > span:last-child:not(.ponto) { flex:1; } .lista.mudou li { justify-content:space-between; } .lista.mudou small { flex:none; font-weight:400; color:var(--texto-2); }
 .pedir label { display:block; font-weight:700; margin-bottom:14px; } .pedir label .campo { margin-top:6px; font-weight:400; } .pedir textarea.campo { min-height:120px; resize:vertical; } .pedir .marcar { display:flex; } .pedir small { display:block; font-weight:400; color:var(--texto-2); }
-#ver-print { display:block; max-width:100%; max-height:200px; margin:14px 0; border:2px solid var(--tinta); border-radius:10px; } .pedido { padding:12px 14px; border:2px solid var(--tinta); border-radius:10px; background:var(--superficie-2); overflow-wrap:anywhere; } .pedido + .pedido { margin-top:10px; } .pedido p { margin:6px 0 0 !important; } .pedido b { display:block; margin-top:6px; } .pedido .linha { margin-top:10px; gap:9px; } #e-historico { margin-top:18px; } #d-entrega label { font-weight:700; }
+#ver-print { display:block; max-width:100%; max-height:200px; margin:14px 0; border:2px solid var(--tinta); border-radius:10px; } .pedido { padding:12px 14px; border:2px solid var(--tinta); border-radius:10px; background:var(--superficie-2); overflow-wrap:anywhere; } .pedido + .pedido { margin-top:10px; } .pedido p { margin:6px 0 0 !important; } .pedido b { display:block; margin-top:6px; } .pedido small { display:block; } .pedido .linha { margin-top:10px; gap:9px; } #e-historico { margin-top:18px; } #d-entrega label { font-weight:700; }
+.login { max-width:560px; } .login p { margin:0 0 16px; color:var(--texto-2); } .login label:not(.marcar) { display:block; font-weight:700; margin-bottom:14px; } .login .campo { margin-top:6px; font-weight:400; } .login .btn { margin:0; }
+.contas li { justify-content:space-between; flex-wrap:wrap; } .contas small { display:block; font-weight:400; color:var(--texto-2); } .contas .linha { gap:9px; } .contas .linha .campo { flex:0 1 160px; padding:5px 10px; }
+.codigo { padding:16px; border:2.5px solid var(--tinta); border-radius:10px; background:var(--superficie-2); font:900 21px/1.3 var(--titulo); text-align:center; user-select:all; overflow-wrap:anywhere; }
+.nota { display:inline-flex !important; gap:8px; align-items:center; cursor:pointer; } .nota:has(:checked) { background:var(--cor); color:#fff; } .nota input { accent-color:var(--cor); margin:0; }
+#e-pastas li { display:grid; grid-template-columns:minmax(150px,1fr) 2fr auto; } #e-pastas .barra i { background:var(--cor); } #espaco { margin-top:18px; }
 .fabricantes li { justify-content:space-between; flex-wrap:wrap; } .fabricantes small { display:block; font-weight:400; color:var(--texto-2); } .fabricantes li > div:first-child { flex:1 1 300px; }
 dialog { width:min(620px,calc(100vw - 32px)); max-height:calc(100vh - 40px); overflow:auto; padding:24px; color:var(--texto); background:var(--superficie);
   border:3px solid var(--tinta); border-radius:14px; box-shadow:8px 8px 0 var(--tinta); }
@@ -188,7 +193,7 @@ SCRIPT = """
     try { localStorage.setItem('modo', raiz.dataset.modo); } catch (e) {}
   });
 
-  document.querySelectorAll('.filtravel').forEach(function (area) {
+  function ligarFiltro(area) {
     var busca = area.querySelector('.busca'), chips = [].slice.call(area.querySelectorAll('.chip')), nada = area.querySelector('.nada');
     function filtrar() {
       var termo = busca.value.toLowerCase(), chip = area.querySelector('.chip[aria-pressed=true]');
@@ -203,7 +208,8 @@ SCRIPT = """
     chips.forEach(function (c) { c.addEventListener('click', function () {
       chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); }); filtrar();
     }); });
-  });
+  }
+  window.ligarFiltro = ligarFiltro; document.querySelectorAll('.filtravel').forEach(ligarFiltro);
 })();
 """
 
@@ -346,7 +352,87 @@ SCRIPT_APP = """
   document.addEventListener('vista', function (e) { if (e.detail === 'ajuda') olharPedidos(); });
   setInterval(function () { if (!el('v-ajuda').hidden) olharPedidos(); }, 10000);
 
+  // Resolveu? A nota e o que ainda está errado vão para a equipe
+  var avaliando = {};
+  el('pedidos').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-avaliar]'); if (!b) return; avaliando = { id: b.dataset.avaliar, resolvido: !!b.dataset.resolvido };
+    el('form-avaliar').reset(); el('r-avaliar').textContent = ''; el('av-notas').hidden = !avaliando.resolvido;
+    el('av-titulo').textContent = avaliando.resolvido ? 'Que nota você dá ao atendimento?' : 'O que ainda está errado?'; el('av-rotulo').textContent = avaliando.resolvido ? 'Comentário, se quiser' : 'O chamado volta para a equipe com este texto';
+    el('d-avaliar').showModal();
+  });
+  el('form-avaliar').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var n = this.querySelector('[name=nota]:checked');
+    chamar('avaliar', { id: avaliando.id, resolvido: avaliando.resolvido, nota: avaliando.resolvido && n ? +n.value : 0, comentario: el('av-comentario').value }).then(function () { el('d-avaliar').close(); olharPedidos(); },
+      function (e) { el('r-avaliar').textContent = 'Não deu para enviar: ' + e.message + '.'; });
+  });
+
+  // O que ocupa espaço
+  function tamanho(b) { var u = ['bytes', 'KB', 'MB', 'GB', 'TB'], n = 0; while (b >= 1024 && n < 4) { b /= 1024; n++; } return b.toLocaleString('pt-BR', { maximumFractionDigits: b < 10 && n ? 1 : 0 }) + ' ' + u[n]; }
+  function novo(tipo, texto, classe) { var n = document.createElement(tipo); if (texto) n.textContent = texto; if (classe) n.className = classe; return n; }
+  function mostrarEspaco(s) {
+    var maior = s.pastas.length ? s.pastas[0].bytes : 1; el('e-pastas').innerHTML = ''; el('e-maiores').innerHTML = '';
+    s.pastas.forEach(function (p) { var li = novo('li', p.nome), barra = novo('div', '', 'barra'), i = novo('i'); i.style.width = Math.max(1, 100 * p.bytes / maior) + '%'; barra.appendChild(i); li.appendChild(barra); li.appendChild(novo('b', tamanho(p.bytes))); el('e-pastas').appendChild(li); });
+    s.maiores.forEach(function (m) { var li = novo('li'), d = novo('div'); d.appendChild(novo('b', m.nome)); d.appendChild(novo('small', m.pasta)); li.appendChild(d); li.appendChild(novo('b', tamanho(m.bytes))); el('e-maiores').appendChild(li); });
+    if (!s.maiores.length) el('e-maiores').appendChild(novo('li', 'Nenhum arquivo com mais de 100 MB nas suas pastas.'));
+    el('espaco').hidden = false; el('limpar').hidden = !s.temporarios; el('limpar').textContent = 'Apagar temporários (' + tamanho(s.temporarios) + ')'; el('lixeira').hidden = !s.lixeira; el('lixeira').textContent = 'Esvaziar a lixeira (' + tamanho(s.lixeira) + ')';
+  }
+  function olharEspaco() {
+    chamar('espaco-estado').then(function (s) {
+      if (s.fase === 'medindo') { el('medir').disabled = true; el('r-espaco').textContent = s.etapa + '...'; return setTimeout(olharEspaco, 700); }
+      el('medir').disabled = false; if (s.fase === 'erro') { el('r-espaco').textContent = 'Não deu para medir: ' + s.mensagem + '.'; return; }
+      if (s.fase === 'fim') { el('r-espaco').textContent = s.temporarios || s.lixeira ? 'Pronto. Só entram arquivos temporários parados há mais de uma semana.' : 'Pronto. Não há temporários antigos nem lixeira para limpar.'; mostrarEspaco(s); }
+    }).catch(function (e) { el('medir').disabled = false; el('r-espaco').textContent = 'Não deu para medir: ' + e.message + '.'; });
+  }
+  el('medir').addEventListener('click', function () { el('r-espaco').textContent = 'Começando...'; chamar('espaco').then(olharEspaco, function (e) { el('r-espaco').textContent = e.message; }); });
+  function limpar(botao, acao, texto) {
+    botao.disabled = true; el('r-espaco').textContent = 'Limpando...';
+    chamar(acao).then(function (r) { botao.hidden = true; el('r-espaco').textContent = texto(r); }, function (e) { el('r-espaco').textContent = 'Não deu para limpar: ' + e.message + '.'; }).then(function () { botao.disabled = false; });
+  }
+  el('limpar').addEventListener('click', function () { limpar(this, 'limpar', function (r) { return 'Liberados ' + tamanho(r.bytes) + '. Arquivos apagados: ' + r.arquivos + (r.ficaram ? '. Em uso, ficaram: ' + r.ficaram : '') + '.'; }); });
+  el('lixeira').addEventListener('click', function () { el('d-lixeira').showModal(); });
+  el('lixeira-sim').addEventListener('click', function () { el('d-lixeira').close(); limpar(el('lixeira'), 'lixeira', function (r) { return 'Lixeira vazia. Liberados ' + tamanho(r.bytes) + '.'; }); });
+  olharEspaco();
+
+  // Programas da equipe
+  function lerProgramas() {
+    chamar('programas-equipe').then(function (r) { el('p-equipe').innerHTML = r.lista; el('p-equipe').querySelectorAll('.filtravel').forEach(ligarFiltro); }, function (e) { el('p-equipe').textContent = 'Não deu para ler: ' + e.message + '.'; });
+  }
+  if (el('de-quem')) {
+    el('de-quem').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-parte]'); if (!b) return;
+      el('de-quem').querySelectorAll('.chip').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); el(o.dataset.parte).hidden = o !== b; });
+      if (b.dataset.parte === 'p-equipe') lerProgramas();
+    });
+    el('p-equipe').addEventListener('click', function (ev) {
+      var quem = ev.target.closest('[data-quem]'), permitir = ev.target.closest('[data-permitir]');
+      if (permitir) chamar('programa-permitir', { chave: permitir.dataset.permitir, permitido: !!permitir.dataset.valor }).then(lerProgramas, function (e) { alertar(e); });
+      if (quem) chamar('programa-quem', { chave: quem.dataset.quem }).then(function (r) {
+        el('quem-titulo').textContent = r.nome; el('quem-lista').innerHTML = '';
+        r.onde.forEach(function (o) { var li = novo('li', o.maquina + (o.responsavel ? ', ' + o.responsavel : '')); li.appendChild(novo('small', o.versao)); el('quem-lista').appendChild(li); }); el('d-quem').showModal();
+      }, alertar);
+    });
+  }
+  function alertar(e) { el('quem-titulo').textContent = 'Não deu certo'; el('quem-lista').innerHTML = ''; el('quem-lista').appendChild(novo('li', e.message)); el('d-quem').showModal(); }
+
+  // Login e contas
+  function dadosDe(f) { var d = {}; [].forEach.call(f.elements, function (c) { if (c.name) d[c.name] = c.type === 'checkbox' ? c.checked : c.value; }); return d; }
+  function mostrarCodigo(r) { el('codigo').textContent = r.codigo; el('codigo-titulo').textContent = r.de ? 'Entregue este código a ' + r.de : 'Guarde este código'; el('d-codigo').showModal(); }
+  el('codigo-ok').addEventListener('click', function () { location.reload(); });
+  el('d-codigo').addEventListener('cancel', function (ev) { ev.preventDefault(); });
+  document.querySelectorAll('[data-login], [data-conta]').forEach(function (f) { f.addEventListener('submit', function (ev) {
+    ev.preventDefault(); var recado = f.querySelector('.recado') || f.closest('.cartao').querySelector('.recado'), botao = f.querySelector('.btn:not([type=button])'); recado.textContent = ''; botao.disabled = true;
+    chamar(f.dataset.login || f.dataset.conta, dadosDe(f)).then(function (r) { if (r.codigo) return mostrarCodigo(r); if (r.recado) { recado.textContent = r.recado; return f.reset(); } location.reload(); },
+      function (e) { recado.textContent = e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.'; }).then(function () { botao.disabled = false; });
+  }); });
+  document.querySelectorAll('[data-esqueci]').forEach(function (b) { b.addEventListener('click', function () { b.closest('.cartao').querySelectorAll('form').forEach(function (f) { f.hidden = !f.hidden; }); }); });
+  document.querySelectorAll('[data-mudar]').forEach(function (b) { b.addEventListener('click', function () {
+    var d = { id: b.dataset.mudar }; if (b.dataset.papel) d.papel = b.dataset.papel; else d.ativa = !!b.dataset.ativa;
+    chamar('conta-mudar', d).then(function () { location.reload(); }, function (e) { b.closest('.cartao').querySelector('.recado').textContent = 'Não deu para mudar: ' + e.message + '.'; });
+  }); });
+  if (el('sair-da-conta')) el('sair-da-conta').addEventListener('click', function () { chamar('conta-sair').then(function () { location.reload(); }, alertar); });
+
   // Ajustes
+  if (el('modo')) (function () {
   document.querySelectorAll('.cor').forEach(function (b) { b.addEventListener('click', function () {
     raiz.dataset.cor = b.dataset.cor;
     document.querySelectorAll('.cor').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
@@ -378,6 +464,7 @@ SCRIPT_APP = """
       function (e) { el('r-pasta').textContent = 'Não deu para copiar: ' + e.message; });
   });
   el('abrir-relatorios').addEventListener('click', function () { chamar('abrir-relatorios').catch(function (e) { el('r-sobre').textContent = e.message; }); });
+  })();
 
   // Ativos
   if (!el('d-ativo')) return;
@@ -387,7 +474,7 @@ SCRIPT_APP = """
     campos.forEach(function (c) { var i = el('a-' + c); i.value = a[c] || (c === 'quantidade' ? 1 : c === 'tipo' ? 'Celular' : ''); i.disabled = auto && ['fabricante', 'modelo', 'serie', 'nome', 'quantidade'].indexOf(c) >= 0; });
     el('ativo-titulo').textContent = a.id ? 'Editar ativo' : 'Adicionar ativo';
     el('ativo-nota').textContent = auto ? 'Modelo, série e nome vêm do próprio computador.' : 'Com número de série ou IMEI, o aparelho nunca é contado duas vezes.';
-    el('baixa').hidden = !a.id; el('baixa').textContent = a.baixado ? 'Voltar para a contagem' : 'Dar baixa'; el('r-ativo').textContent = '';
+    el('baixa').hidden = el('etiqueta').hidden = !a.id; el('baixa').textContent = a.baixado ? 'Voltar para a contagem' : 'Dar baixa'; el('r-ativo').textContent = '';
     travarQtd(); el('d-ativo').showModal();
   }
   function travarQtd() { if (atual.origem !== 'automatico') { el('a-quantidade').disabled = !!el('a-serie').value.trim(); if (el('a-serie').value.trim()) el('a-quantidade').value = 1; } }
@@ -420,13 +507,16 @@ SCRIPT_APP = """
       caixa.appendChild(nome); caixa.appendChild(quando); caixa.appendChild(linha); h.appendChild(caixa);
     });
   }
-  function baixarTermo(b, n, tipo) {
+  function baixarTermo(b, n, tipo) { baixarPdf(b, 'termo.pdf?id=' + entrega.id + '&n=' + n + '&tipo=' + tipo, el('r-entrega')); }
+  document.querySelectorAll('[data-pdf]').forEach(function (b) { b.addEventListener('click', function () { baixarPdf(b, b.dataset.pdf, el('r-ativos')); }); });
+  el('etiqueta').addEventListener('click', function () { baixarPdf(this, 'etiquetas.pdf?id=' + atual.id, el('r-ativo')); });
+  function baixarPdf(b, endereco, recado) {
     var texto = b.textContent; b.disabled = true; b.textContent = 'Gerando o PDF...';
-    fetch(location.pathname + 'termo.pdf?id=' + entrega.id + '&n=' + n + '&tipo=' + tipo).then(function (r) {
+    fetch(location.pathname + endereco).then(function (r) {
       if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
       var nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition')) || [0, 'termo.pdf'])[1];
-      return r.blob().then(function (c) { var a = document.createElement('a'); a.href = URL.createObjectURL(c); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); el('r-entrega').textContent = 'PDF salvo na pasta Downloads.'; });
-    }).catch(function (e) { el('r-entrega').textContent = e.message; }).then(function () { b.disabled = false; b.textContent = texto; });
+      return r.blob().then(function (c) { var a = document.createElement('a'); a.href = URL.createObjectURL(c); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); recado.textContent = 'PDF salvo na pasta Downloads.'; });
+    }).catch(function (e) { recado.textContent = e.message; }).then(function () { b.disabled = false; b.textContent = texto; });
   }
   document.querySelectorAll('[data-entrega]').forEach(function (b) { b.addEventListener('click', function () { abrirEntrega(JSON.parse(b.dataset.entrega)); el('d-entrega').showModal(); }); });
   el('e-trocar').addEventListener('click', function () { modoEntrega(false); el('e-pessoa').focus(); });

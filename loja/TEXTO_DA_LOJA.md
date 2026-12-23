@@ -33,6 +33,11 @@ O programa não instala drivers: ele mostra o que falta e abre a página certa d
 - Saúde do disco, antivírus e atualizações do Windows
 - Garantia de cada aparelho, com aviso antes de vencer
 - Pedido de ajuda para a equipe, com print
+- Login para a equipe de TI
+- Programas de todos os computadores, com aviso dos não permitidos
+- O que ocupa espaço no disco e limpeza dos temporários
+- Saúde da bateria e sugestão de quando trocar cada computador
+- Etiquetas com QR Code
 - Contagem de computadores, tablets e celulares por modelo
 - Lista única da equipe numa pasta compartilhada
 - Importação de planilha e relatório em Excel
@@ -48,4 +53,4 @@ This is a packaged desktop (Win32) app written in Python. It needs full trust to
 
 ## Observações para a certificação
 
-No account or special hardware is needed. The app opens a local page (127.0.0.1) in a Microsoft Edge app window and stays in the notification area when that window is closed (right-click the icon > Sair to exit). The driver check needs internet access and may take a few minutes; the other tabs work meanwhile. The team folder in Ajustes (Settings) is optional: any existing local folder can be used to test it.
+No online account or special hardware is needed. The Ativos and Ajustes tabs ask to create a local administrator account on first use (any name and password with 8 or more characters); it is stored only on the device. The app opens a local page (127.0.0.1) in a Microsoft Edge app window and stays in the notification area when that window is closed (right-click the icon > Sair to exit). The driver check needs internet access and may take a few minutes; the other tabs work meanwhile. The team folder in Ajustes (Settings) is optional: any existing local folder can be used to test it.

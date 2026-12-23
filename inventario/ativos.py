@@ -131,7 +131,7 @@ def ler_todos():
 NOMES_SAUDE = ("nomes_problema", "nomes_atualizar")
 MAXIMO_NOMES = 8
 NUMEROS_SAUDE = ("memoria_gb", "disco_uso_pct", "disco_livre_gb", "drivers_problema", "drivers_atualizar",
-                 "disco_falha", "antivirus_desligado", "windows_dias")
+                 "disco_falha", "antivirus_desligado", "windows_dias", "disco_hd", "bateria_pct", "bateria_ciclos")
 
 
 def _ler_saude(bruto):
@@ -154,11 +154,13 @@ def _saude(inv, antes):
     seguranca = inv.get("saude") or {}
     if seguranca.get("lida"):
         achados = {codigo for codigo, _ in problemas_de_saude(seguranca)}
-        nova = {"disco_falha": int("disco_falha" in achados), "antivirus_desligado": int("antivirus" in achados), "windows_dias": dias_sem_atualizar(seguranca)}
+        nova = {"disco_falha": int("disco_falha" in achados), "antivirus_desligado": int("antivirus" in achados), "windows_dias": dias_sem_atualizar(seguranca),
+                "disco_hd": int(bool(seguranca["discos"]) and all(d["tipo"] == "HD" for d in seguranca["discos"]))}
     else:
-        nova = {k: antes.get(k) for k in ("disco_falha", "antivirus_desligado", "windows_dias")}
+        nova = {k: antes.get(k) for k in ("disco_falha", "antivirus_desligado", "windows_dias", "disco_hd")}
+    bateria = seguranca.get("bateria") or {"pct": antes.get("bateria_pct"), "ciclos": antes.get("bateria_ciclos")}
     return {
-        **nova,
+        **nova, "bateria_pct": bateria["pct"], "bateria_ciclos": bateria["ciclos"],
         "nomes_problema": com_erro[:MAXIMO_NOMES] if drivers["lista"] else antes.get("nomes_problema", []),
         "nomes_atualizar": velhos[:MAXIMO_NOMES] if drivers["verificacao"] == "ok" else antes.get("nomes_atualizar", []),
         "sistema": f"{inv['sistema']['sistema']} {inv['sistema']['versao']}", "memoria_gb": inv["hardware"]["memoria_total_gb"],
@@ -190,6 +192,8 @@ def registrar_este_computador(inv):
         detalhes=f"{sistema['sistema']} {sistema['versao']}, {maquina['processador'] or hardware['processador']}, "
                  + f"{hardware['memoria_total_gb']:g} GB".replace(".", ","))
     gravar_json(arquivo, ativo)
+    from . import programas
+    programas.registrar(inv)
     return ativo
 
 
@@ -423,6 +427,12 @@ def planilha(ativos):
     folha("Entregas", ["Aparelho", "Número de série", "Patrimônio", "Pessoa", "Setor", "Entregue em", "Devolvido em", "Acessórios e estado", "Na devolução"],
           [[f"{a['nome']} {a['fabricante']} {a['modelo']}".strip(), a["serie"], a["patrimonio"], e["pessoa"], e["setor"], _data_br(e["entregue"]), _data_br(e["devolvido"]), e["obs"], e["obs_devolucao"]]
            for a in ativos for e in a["entregas"]])
+    from . import programas, troca
+    folha("Quando trocar", ["Computador", "Modelo", "Responsável", "Setor", "Situação", "Pontos", "Motivos", "Conselho", "Comprado em"],
+          [[a["nome"], f"{a['fabricante']} {a['modelo']}".strip(), a["responsavel"], a["setor"], t["situacao"], t["nota"], ", ".join(t["motivos"]), t["conselho"], _data_br(a["compra"])]
+           for a, t in troca.lista(ativos)])
+    folha("Programas", ["Programa", "Fabricante", "Versão", "Computador", "Responsável", "Permitido"],
+          [[p["nome"], p["fabricante"], o["versao"], o["maquina"], o["responsavel"], "Não" if p["proibido"] else "Sim"] for p in programas.da_equipe(ativos) for o in p["onde"]])
     saida = io.BytesIO()
     livro.save(saida)
     return saida.getvalue()

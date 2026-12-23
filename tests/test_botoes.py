@@ -6,7 +6,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from inventario import atualizar, enviar
+from inventario import atualizar, contas, enviar
 from inventario.servidor import Servidor
 from tests.test_relatorio import INVENTARIO_FALSO
 
@@ -14,6 +14,13 @@ from tests.test_relatorio import INVENTARIO_FALSO
 def post(url, dados=None, **cabecalhos):
     pedido = urllib.request.Request(url, json.dumps(dados or {}).encode(), cabecalhos)
     return json.load(urllib.request.urlopen(pedido, timeout=10))
+
+
+def logado(*args, **opcoes):
+    """Servidor com um administrador conectado."""
+    s = Servidor(*args, **opcoes)
+    s.sessao = contas.entrar(contas.criar("Harry", "harry", "segredo-123", contas.ADMIN)[0]["id"])
+    return s
 
 
 def test_compara_versoes_como_numero():

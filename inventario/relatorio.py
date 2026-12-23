@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from . import NOVIDADES, __version__
+from . import bateria
 from .ativos import AVISO_GARANTIA, fim_da_garantia
 from .drivers import contar
 from .fabricantes import FERRAMENTAS, catalogo_microsoft, do_aparelho, sugerir
@@ -196,6 +197,8 @@ def _saude(inv, programa):
         item({"ok": "ok", "falha": "critico", "atencao": "critico"}.get(d["situacao"], ""), "Disco", f"{d['nome']}, {texto}")
     if not saude.get("discos"):
         item("", "Disco", nao_deu)
+    if saude.get("bateria"):
+        item(bateria.nivel(saude["bateria"]), "Bateria", bateria.texto(saude["bateria"]))
     if saude.get("antivirus"):
         a = saude["antivirus"][0]
         item("ok" if a["ligado"] and a["em_dia"] else "atencao" if a["ligado"] else "critico", "Antivírus",
@@ -214,7 +217,7 @@ def _saude(inv, programa):
         if fim:
             item("atencao" if fim[1] <= AVISO_GARANTIA else "ok", "Garantia", f"{'venceu' if fim[1] < 0 else 'vale até'} {'em ' if fim[1] < 0 else ''}{fim[0]:%d/%m/%Y}")
         else:
-            itens.append(f"<li><span class='ponto'></span><span><b>Garantia:</b> não informada</span><button class='btn claro mini' data-ativo='{_e(json.dumps(este, ensure_ascii=False))}'>Informar a compra</button></li>")
+            itens.append(f"<li><span class='ponto'></span><span><b>Garantia:</b> não informada</span>" + (f"<button class='btn claro mini' data-ativo='{_e(json.dumps(este, ensure_ascii=False))}'>Informar a compra</button>" if programa["conta"] else "") + "</li>")
     return f"<section class='cartao'><h3>Saúde e segurança</h3><ul class='lista'>{''.join(itens)}</ul></section>"
 
 
@@ -416,23 +419,36 @@ def _tabela(nome, colunas, corpo, chips=""):
 
 # ---------- Discos e programas ----------
 
-def _discos(inv):
+def _espaco(programa):
+    """Só com o programa aberto: medir e limpar precisa dele."""
+    if not programa:
+        return ""
+    return """<section class='cartao'><h3>O que ocupa espaço</h3><p style='margin-top:0'>Mede as suas pastas, os programas e o Windows. Pode levar alguns minutos.</p>
+<div class='linha'><button class='btn' id='medir'>Medir agora</button><button class='btn claro' id='limpar' hidden></button><button class='btn claro' id='lixeira' hidden></button></div>
+<p class='recado' id='r-espaco' role='status'></p><div id='espaco' hidden><ul class='lista' id='e-pastas'></ul><h3 style='margin-top:22px'>Maiores arquivos</h3><ul class='lista fabricantes' id='e-maiores'></ul></div></section>"""
+
+
+def _discos(inv, programa=None):
     topo = _topo("Discos", "Espaço usado em cada unidade. Acima de 90% vira alerta.")
     if not inv["discos"]:
         return topo + "<p>Nenhum disco encontrado.</p>"
     return topo + "<div class='discos'>" + "".join(
         f"<div class='disco cartao'><div class='disco-topo'><strong>{_e(d['unidade'])}</strong>"
         f"<span class='etiqueta'>{_num(d['uso_pct'])}% usado</span></div>{_barra(d['uso_pct'])}"
-        f"<p>{_num(d['livre_gb'])} GB livres de {_num(d['total_gb'])} GB</p></div>" for d in inv["discos"]) + "</div>"
+        f"<p>{_num(d['livre_gb'])} GB livres de {_num(d['total_gb'])} GB</p></div>" for d in inv["discos"]) + "</div>" + _espaco(programa)
 
 
-def _programas(inv):
+def _programas(inv, programa=None):
     topo = _topo("Programas", f"{len(inv['programas'])} programas instalados.")
     if not inv["programas"]:
         return topo + "<p>Lista de programas disponível só no Windows.</p>"
-    return topo + _tabela("programa", ["Nome", "Versão", "Fabricante"], "".join(
+    daqui = _tabela("programa", ["Nome", "Versão", "Fabricante"], "".join(
         f"<tr><td>{_e(p['nome'])}</td><td>{_e(p['versao'])}</td><td>{_e(p['fabricante'])}</td></tr>"
         for p in inv["programas"]))
+    if not programa or not programa["conta"]:
+        return topo + daqui
+    return topo + ("<div class='linha' id='de-quem'><button class='chip' data-parte='p-daqui' aria-pressed='true'>Esta máquina</button><button class='chip' data-parte='p-equipe' aria-pressed='false'>Programas da equipe</button></div>"
+                   f"<div id='p-daqui'>{daqui}</div><div id='p-equipe' hidden><p>Lendo a lista dos computadores...</p></div>")
 
 
 def _janelas(inv):
@@ -460,6 +476,19 @@ piscar e a rede pode cair por alguns segundos, então salve o que estiver aberto
 <p id="drv-situacao" role="status"></p><ul class="lista" id="drv-feitos"></ul>
 <div class="botoes" style="margin-top:16px"><button class="btn claro" id="drv-fechar">Cancelar</button><button class="btn claro" id="drv-reiniciar" hidden>Reiniciar o computador</button>
 <button class="btn" id="drv-instalar">Instalar</button></div></dialog>"""
+
+
+def _janelas_do_programa():
+    """Código de recuperação, quem tem um programa e a avaliação do atendimento."""
+    notas = "".join(f"<label class='chip nota'><input type='radio' name='nota' value='{n}'>{n}</label>" for n in range(1, 6))
+    return f"""
+<dialog id="d-codigo"><h2 id="codigo-titulo">Guarde este código</h2><p>Ele troca a senha da conta se ela for esquecida, e aparece só esta vez. Anote num lugar seguro, fora deste computador.</p>
+<p class="codigo" id="codigo"></p><div class="botoes"><button class="btn" id="codigo-ok">Já guardei</button></div></dialog>
+<dialog id="d-quem"><h2 id="quem-titulo"></h2><ul class="lista mudou" id="quem-lista"></ul><div class="botoes" style="margin-top:16px"><button class="btn claro" data-fechar>Fechar</button></div></dialog>
+<dialog id="d-lixeira"><h2>Esvaziar a lixeira</h2><p>Os arquivos que estão nela são apagados de vez e não dá para recuperar.</p><div class="botoes"><button class="btn claro" data-fechar>Cancelar</button><button class="btn" id="lixeira-sim">Esvaziar</button></div></dialog>
+<dialog id="d-avaliar"><h2 id="av-titulo"></h2><form id="form-avaliar"><div id="av-notas"><p>De 1, muito ruim, a 5, muito bom.</p><div class="linha" style="margin-bottom:14px">{notas}</div></div>
+<label><span id="av-rotulo"></span><textarea id="av-comentario" maxlength="1000"></textarea></label><p class="recado" id="r-avaliar" role="alert"></p>
+<div class="botoes"><button type="button" class="btn claro" data-fechar>Cancelar</button><button class="btn">Enviar</button></div></form></dialog>"""
 
 
 def moldura(titulo, meio, corpo, scripts, config=None, acoes=""):
@@ -495,7 +524,7 @@ def gerar_html(inv, programa=None):
     total = contar(inv["drivers"])
     pendentes = total["problema"] + total["desatualizado"]
     vistas = [("painel", "Painel", _painel(inv, programa)), ("drivers", "Drivers", _drivers(inv, programa)),
-              ("discos", "Discos", _discos(inv)), ("programas", "Programas", _programas(inv))]
+              ("discos", "Discos", _discos(inv, programa)), ("programas", "Programas", _programas(inv, programa))]
     if programa:
         from .telas import ajuda, ajustes, ativos
         vistas += [("ativos", "Ativos", ativos(programa, inv)), ("ajustes", "Ajustes", ajustes(programa)), ("ajuda", "Pedir ajuda", ajuda(programa, inv))]
@@ -507,7 +536,7 @@ def gerar_html(inv, programa=None):
     acoes = f"""<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
 <button class="acao" id="b-atualizar"{' hidden' if programa and programa["loja"] else ''} title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
 <button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></div>"""
-    rodape = f"{_janelas(inv)}{_janela_drivers() if programa else ''}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
+    rodape = f"{_janelas(inv)}{_janela_drivers() + _janelas_do_programa() if programa else ''}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
     scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_APP] * bool(programa)
     return moldura(f"Inventário de {maquina}", f'<div class="abas" role="tablist">{abas}</div>', secoes, scripts,
                    programa and programa["config"], acoes).replace("</main>\n", f"</main>\n{rodape}\n", 1)

@@ -3,7 +3,7 @@
 import json
 from datetime import datetime
 
-from . import __version__, pedidos
+from . import __version__, contas, pedidos, programas, troca
 from .ativos import AVISO_GARANTIA, DIAS_SEM_CONTATO, contagem, dias_sem_contato, fim_da_garantia
 from .chamados import PADRAO
 from .config import CORES, MODOS
@@ -38,6 +38,73 @@ em Configurações &gt; Aplicativos.</p>{nota}
     return moldura("Instalar o Inventário de Máquinas", "", corpo, [SCRIPT_PROGRAMA, SCRIPT_INSTALAR], config)
 
 
+# ---------- login ----------
+
+def entrar(programa, titulo, texto):
+    """No lugar de Ativos e de Ajustes, enquanto ninguém entrou."""
+    def campo(nome, rotulo, tipo="text", extra=""):
+        return f"<label>{rotulo}<input class='campo' name='{nome}' type='{tipo}' required maxlength='200' {extra}></label>"
+    if programa["erro_contas"]:
+        return _topo(titulo, texto) + f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(programa['erro_contas'][:1].upper() + programa['erro_contas'][1:])}. Confira a rede e abra esta aba de novo.</span></div>"
+    recado = "<p class='recado' role='alert'></p>"
+    if not programa["tem_conta"]:
+        return _topo(titulo, texto) + f"""<section class='cartao login'><h3>Crie a conta do administrador</h3><p>Esta parte agora pede login. A primeira conta é a de quem cuida do inventário, e ela cadastra as outras.</p>
+<form data-login='criar'>{campo('nome', 'Seu nome')}{campo('usuario', 'Usuário', extra="autocapitalize='none' autocomplete='username' placeholder='Ex.: harry'")}
+{campo('senha', f'Senha, com {contas.MINIMO_SENHA} caracteres ou mais', 'password', f"minlength='{contas.MINIMO_SENHA}' autocomplete='new-password'")}{campo('repetir', 'Repita a senha', 'password', "autocomplete='new-password'")}
+{recado}<button class='btn'>Criar conta</button></form></section>"""
+    return _topo(titulo, texto) + f"""<section class='cartao login'><h3>Entrar</h3>
+<form data-login='entrar'><p>Use a conta que o administrador criou para você. O Painel e o Pedir ajuda não precisam de senha.</p>{campo('usuario', 'Usuário', extra="autocapitalize='none' autocomplete='username'")}{campo('senha', 'Senha', 'password', "autocomplete='current-password'")}
+<label class='marcar'><input type='checkbox' name='lembrar' checked>Continuar conectado neste computador por {contas.DIAS_LEMBRADO} dias</label>{recado}
+<div class='linha'><button class='btn'>Entrar</button><button type='button' class='btn claro' data-esqueci>Esqueci a senha</button></div></form>
+<form data-login='recuperar' hidden><p>Use o código que apareceu quando a conta foi criada. Se não tem o código, peça a um administrador para trocar a sua senha em Ajustes.</p>
+{campo('usuario', 'Usuário', extra="autocapitalize='none'")}{campo('codigo', 'Código de recuperação', extra="autocomplete='off' placeholder='XXXXX-XXXXX-XXXXX-XXXXX'")}{campo('senha', 'Senha nova', 'password', f"minlength='{contas.MINIMO_SENHA}' autocomplete='new-password'")}
+{recado}<div class='linha'><button class='btn'>Trocar a senha</button><button type='button' class='btn claro' data-esqueci>Voltar</button></div></form></section>"""
+
+
+def _contas(programa):
+    eu = programa["conta"]
+    minha = f"""<section class='cartao larga'><h3>Minha conta</h3><p><b>{_e(eu['nome'])}</b>, usuário {_e(eu['usuario'])}, {contas.PAPEIS[eu['papel']].lower()}</p>
+<form class='linha' data-conta='conta-senha'><input class='campo' type='password' name='atual' required placeholder='Senha atual' aria-label='Senha atual' autocomplete='current-password'>
+<input class='campo' type='password' name='nova' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha nova' aria-label='Senha nova' autocomplete='new-password'><button class='btn claro'>Trocar senha</button>
+<button type='button' class='btn claro' id='sair-da-conta'>Sair da conta</button></form><p class='recado' role='status'></p></section>"""
+    if eu["papel"] != contas.ADMIN:
+        return minha
+    linhas = ""
+    for c in programa["contas"]:
+        outro = contas.TECNICO if c["papel"] == contas.ADMIN else contas.ADMIN
+        botoes = "" if c["id"] == eu["id"] else (
+            f"<div class='linha'><button type='button' class='btn claro mini' data-mudar='{c['id']}' data-papel='{outro}'>Tornar {contas.PAPEIS[outro].lower()}</button>"
+            f"<button type='button' class='btn claro mini' data-mudar='{c['id']}' data-ativa='{'' if c['ativa'] else 'sim'}'>{'Desativar' if c['ativa'] else 'Ativar'}</button>"
+            f"<form class='linha' data-conta='conta-trocar'><input type='hidden' name='id' value='{c['id']}'><input class='campo' type='password' name='nova' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha nova' aria-label='Senha nova de {_e(c['nome'])}' autocomplete='new-password'>"
+            "<button class='btn claro mini'>Trocar senha</button></form></div>")
+        linhas += f"<li><div><b>{_e(c['nome'])}</b><small>{_e(c['usuario'])}, {contas.PAPEIS[c['papel']].lower()}{'' if c['ativa'] else ', desativada'}</small></div>{botoes}</li>"
+    return minha + f"""<section class='cartao larga'><h3>Contas da equipe</h3><p>As contas valem em todos os computadores com a mesma pasta da equipe. O técnico usa Ativos e Ajustes; só o administrador cuida das contas.</p>
+<ul class='lista contas'>{linhas}</ul><form class='linha' style='margin-top:16px' data-conta='conta-nova'><input class='campo' name='nome' required maxlength='80' placeholder='Nome' aria-label='Nome da conta nova'>
+<input class='campo' name='usuario' required maxlength='40' autocapitalize='none' placeholder='Usuário' aria-label='Usuário da conta nova'><input class='campo' type='password' name='senha' required minlength='{contas.MINIMO_SENHA}' placeholder='Senha provisória' aria-label='Senha da conta nova' autocomplete='new-password'>
+<select class='campo' name='papel' aria-label='Papel da conta nova'>{_opcoes({contas.TECNICO: 'Técnico', contas.ADMIN: 'Administrador'}, contas.TECNICO)}</select><button class='btn'>Criar conta</button></form><p class='recado' role='status'></p></section>"""
+
+
+# ---------- Programas da equipe ----------
+
+def programas_da_equipe(lista, computadores):
+    if not lista:
+        return "<p>Nenhuma lista ainda. Cada computador com a versão 1.10.0 ou mais nova deixa a sua quando o programa roda nele.</p>"
+    proibidos = [p for p in lista if p["proibido"]]
+    com, varias = {o["id"] for p in proibidos for o in p["onde"]}, sum(len(p["versoes"]) > 1 for p in lista)
+    aviso = f"<div class='aviso' style='margin-bottom:22px'>{icone('alerta')}<span>{_quantos(len(com), 'computador tem', 'computadores têm')} programa que não deveria estar instalado.</span></div>" if com else ""
+
+    def linha(p):
+        versoes = ", ".join(p["versoes"][:3]) + (f" e mais {len(p['versoes']) - 3}" if len(p["versoes"]) > 3 else "")
+        situacao = "proibido" if p["proibido"] else "varias" if len(p["versoes"]) > 1 else ""
+        selo = " <span class='etiqueta s-problema'>Não permitido</span>" if p["proibido"] else ""
+        return (f"<tr data-situacao='{situacao}'><td><b>{_e(p['nome'])}</b>{selo}<small>{_e(p['fabricante'])}</small></td><td class='qtd'>{p['computadores']}</td><td>{_e(versoes or '-')}</td>"
+                f"<td class='fixo'><button class='btn claro mini' data-quem='{_e(p['chave'])}'>Quem tem</button> <button class='btn claro mini' data-permitir='{_e(p['chave'])}' data-valor='{'sim' if p['proibido'] else ''}'>{'Permitir' if p['proibido'] else 'Não permitir'}</button></td></tr>")
+    chips = "<button class='chip' data-situacao='' aria-pressed='true'>Todos</button>" + "".join(
+        f"<button class='chip' data-situacao='{s}' aria-pressed='false'>{t} ({n})</button>" for s, t, n in (("proibido", "Não permitidos", len(proibidos)), ("varias", "Mais de uma versão", varias)) if n)
+    return f"<p style='margin-top:0'>{_quantos(len(lista), 'programa', 'programas')} em {_quantos(computadores, 'computador', 'computadores')}.</p>{aviso}" + _tabela(
+        "programa da equipe", ["Programa", "Computadores", "Versões", ""], "".join(map(linha, lista)), chips)
+
+
 # ---------- Pedir ajuda ----------
 
 def _quando(iso):
@@ -67,7 +134,12 @@ def lista_pedidos(lista):
         resumo = " ".join(str(p["descricao"]).split())
         resumo = resumo if len(resumo) <= 90 else resumo[:90].rsplit(" ", 1)[0] + "..."
         texto = f"{numero}{quando}"
-        itens += f"<div class='pedido'><span class='etiqueta {cor}'>{_e(situacao)}</span><b>{_e(resumo)}</b>{solucao}<small>{_e(texto[:1].upper() + texto[1:])}</small></div>"
+        fim, nota = "", pedidos.avaliado(p)
+        if nota:
+            fim = f"<small>Você deu nota {nota['nota']}. Obrigado.</small>" if nota.get("resolvido") else "<small>Você disse que não resolveu. A equipe foi avisada.</small>"
+        elif r.get("situacao") == pedidos.RESOLVIDO:
+            fim = f"<div class='linha'><button class='btn mini' data-avaliar='{_e(p['id'])}' data-resolvido='sim'>Resolveu</button><button class='btn claro mini' data-avaliar='{_e(p['id'])}' data-resolvido=''>Não resolveu</button></div>"
+        itens += f"<div class='pedido'><span class='etiqueta {cor}'>{_e(situacao)}</span><b>{_e(resumo)}</b>{solucao}<small>{_e(texto[:1].upper() + texto[1:])}</small>{fim}</div>"
     return itens
 
 
@@ -119,7 +191,29 @@ def _linha_ativo(a):
             f"<td class='fixo'><button class='btn claro mini' data-entrega='{dados}'>Entregas</button> <button class='btn claro mini' data-ativo='{dados}'>Editar</button></td></tr>")
 
 
+def _pequeno(texto):
+    return f"<small>{_e(texto)}</small>" if texto else ""
+
+
+def _quando_trocar(lista):
+    """Só os que pedem atenção. A lista completa vai no relatório em Excel."""
+    avaliados = troca.lista(lista)
+    if not avaliados:
+        return ""
+    sem_data = sum(t["idade"] is None for _, t in avaliados)
+    linhas = "".join(
+        f"<tr><td><span class='etiqueta {'s-problema' if t['situacao'] == troca.AGORA else 's-desatualizado'}'>{t['situacao']}</span></td><td><b>{_e(a['nome'])}</b><small>{_e(a['fabricante'])} {_e(a['modelo'])}</small></td>"
+        f"<td>{_e(', '.join(t['motivos']).capitalize())}{_pequeno(t['conselho'])}</td></tr>"
+        for a, t in avaliados if t["situacao"] != troca.MANTER)
+    nota = f"<p>{_quantos(sem_data, 'computador está', 'computadores estão')} sem a data da compra, e a idade é o que mais pesa. Informe em Editar.</p>" if sem_data else ""
+    corpo = (f"<div class='cartao tabela'><table><thead><tr><th>Situação</th><th>Computador</th><th>Por quê</th></tr></thead><tbody>{linhas}</tbody></table></div>" if linhas
+             else "<p>Nenhum computador precisa ser trocado por enquanto.</p>")
+    return f"<h2>Quando trocar</h2>{corpo}{nota}"
+
+
 def ativos(programa, inv):
+    if not programa["conta"]:
+        return entrar(programa, "Ativos", "Computadores, tablets e celulares, contados por modelo.")
     if programa["erro_ativos"]:
         return _topo("Ativos", "Computadores, tablets e celulares, contados por modelo.") + (
             f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(programa['erro_ativos'])}. "
@@ -137,6 +231,7 @@ def ativos(programa, inv):
 <button class='btn claro' id='importar'>Importar planilha</button><input type='file' id='arquivo' accept='.xlsx,.csv' hidden>
 <a class='btn claro' href='ativos.xlsx' download='inventario-de-ativos.xlsx'>{icone('baixar')}Baixar relatório em Excel</a>
 <a class='btn claro' href='painel.html' target='_blank'>{icone('painel')}Painel das máquinas</a>
+<button class='btn claro' data-pdf='etiquetas.pdf'>Etiquetas com QR Code</button>
 <span class='recado' id='r-ativos' role='status' style='margin:0 !important'></span></div>""")
     conhecidas = {a["serie"].lower() for a in lista if a["serie"]}
     cabos = [p for p in inv["drivers"].get("portateis", []) if not p["serie"] or p["serie"].lower() not in conhecidas]
@@ -148,6 +243,7 @@ def ativos(programa, inv):
                       f"<td class='qtd'>{m['quantidade']}</td></tr>" for m in total["modelos"])
     partes.append("<h2>Por modelo</h2><div class='cartao tabela'><table><thead><tr><th>Tipo</th><th>Fabricante</th><th>Modelo</th>"
                   f"<th class='qtd'>Quantidade</th></tr></thead><tbody>{modelos}</tbody></table></div>")
+    partes.append(_quando_trocar(lista))
     baixados = sum(a["quantidade"] for a in lista if a["baixado"])
     chips = "<button class='chip' data-situacao='' aria-pressed='true'>Todos</button>" + "".join(
         f"<button class='chip' data-situacao='{_e(t)}' aria-pressed='false'>{_e(t)} ({n})</button>"
@@ -176,7 +272,7 @@ def _janela_ativo():
 {campo('patrimonio', 'Patrimônio')}{campo('compra', 'Comprado em', "type='date' min='1990-01-01'")}{campo('garantia_meses', 'Garantia, em meses', "type='number' min='0' max='240' placeholder='Ex.: 12'")}
 {campo('quantidade', 'Quantidade', "type='number' min='1' max='100000'")}</div>
 <p id='ativo-nota'></p><p class='recado' id='r-ativo' role='alert'></p>
-<div class='botoes'><button type='button' class='btn claro' id='baixa'>Dar baixa</button>
+<div class='botoes'><button type='button' class='btn claro' id='etiqueta'>Etiqueta</button><button type='button' class='btn claro' id='baixa'>Dar baixa</button>
 <button type='button' class='btn claro' data-fechar>Cancelar</button><button class='btn'>Salvar</button></div></form></dialog>"""
 
 
@@ -190,6 +286,8 @@ def _do_cabo(portatil):
 # ---------- Ajustes ----------
 
 def ajustes(programa):
+    if not programa["conta"]:
+        return entrar(programa, "Ajustes", "Cor, pasta da equipe, início com o Windows e contas.")
     config = programa["config"]
     cores = "".join(f"<button class='cor' data-cor='{c}' aria-pressed='{str(c == config['cor']).lower()}'><i data-amostra='{c}'></i>{nome}</button>"
                     for c, nome in CORES.items())
@@ -211,7 +309,7 @@ def ajustes(programa):
     if not programa["loja"]:
         inicio += f"""<label class='marcar' style='margin:12px 0 0'><input type='checkbox' id='atualizar-sozinho'{marcado('atualizar_sozinho')}{'' if programa['instalado'] else ' disabled'}>
 Atualizar sozinho quando a janela estiver fechada</label>"""
-    return _topo("Ajustes", "Valem para este usuário do Windows.") + f"""<div class='ajustes'>
+    return _topo("Ajustes", "Valem para este usuário do Windows.") + f"""<div class='ajustes'>{_contas(programa)}
 <section class='cartao larga'><h3>Cor do programa</h3><div class='cores'>{cores}</div>
 <div class='linha' style='margin-top:18px'><label for='modo' style='font-weight:700'>Modo</label>
 <select class='campo' id='modo' style='flex:0 1 260px'>{_opcoes(MODOS, config['modo'])}</select></div><p class='recado' id='r-aparencia' role='status'></p></section>

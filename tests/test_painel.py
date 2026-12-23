@@ -10,7 +10,7 @@ from inventario.painel import alertas_da_maquina, do_csv, dos_ativos, gerar_pain
 from inventario.relatorio import salvar_csv
 from inventario.servidor import Servidor
 from tests.test_ativos import pc
-from tests.test_botoes import post
+from tests.test_botoes import logado, post
 from tests.test_relatorio import INVENTARIO_FALSO
 
 
@@ -78,7 +78,7 @@ def test_envio_para_o_sistema_de_chamados(sistema_de_chamados):
     ativos.registrar_este_computador(pc("PC-1", "AAA1"))
     ativos.salvar_ativo({"tipo": "Celular", "modelo": "iPhone 13", "serie": "3567"})
     ativos.salvar_ativo({"tipo": "Celular", "modelo": "Galaxy A15", "quantidade": 6})  # lote: não vai
-    url = Servidor(INVENTARIO_FALSO).iniciar()
+    url = logado(INVENTARIO_FALSO).iniciar()
     assert post(url + "chamados", {"endereco": sistema_de_chamados["endereco"] + "/", "sozinho": True})["enviadas"] == 2
     caminho, maquinas = sistema_de_chamados["pedidos"][0]
     assert caminho == "/maquinas" and {m["modelo"] for m in maquinas} == {"OptiPlex 3080", "iPhone 13"}
@@ -108,5 +108,5 @@ def test_erros_do_envio_sao_explicados(sistema_de_chamados):
 def test_painel_pelo_programa():
     import urllib.request
     ativos.registrar_este_computador(pc("PC-1", "AAA1"))
-    url = Servidor(INVENTARIO_FALSO).iniciar()
+    url = logado(INVENTARIO_FALSO).iniciar()
     assert "1 máquina</h1>" in urllib.request.urlopen(url + "painel.html").read().decode()

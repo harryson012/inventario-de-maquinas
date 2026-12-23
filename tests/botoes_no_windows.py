@@ -116,6 +116,23 @@ esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não te
 html = pagina(url)
 assert "v-ativos" in html and "v-ajustes" in html and socket.gethostname() in html
 print(json.dumps(post(url + "coleta")["etapas"]))
+def codigo_de(url, dados=None):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, dados), timeout=60) as r:
+            return r.status
+    except urllib.error.HTTPError as erro:
+        return erro.code
+
+
+CONTA = {"nome": "Harry", "usuario": "harry", "senha": "teste-do-windows"}
+assert "Crie a conta do administrador" in html and "id='pasta'" not in html
+assert codigo_de(url + "pasta", b"{}") == codigo_de(url + "ativos.xlsx") == codigo_de(url + "painel.html") == 401
+assert len(post(url + "criar", dict(CONTA, repetir=CONTA["senha"]))["codigo"]) == 23
+assert "id='pasta'" in pagina(url)
+post(url + "conta-sair")
+assert codigo_de(url + "ativos.xlsx") == 401 and codigo_de(url + "entrar", b'{"usuario": "harry", "senha": "errada-123"}') == 500
+post(url + "entrar", dict(CONTA, lembrar=True))
+ok("login: criou a conta, saiu, recusou a senha errada e entrou")
 equipe = TEMP / "pasta equipe"
 equipe.mkdir()
 post(url + "pasta", {"caminho": str(equipe)})
@@ -137,11 +154,44 @@ pdf = urllib.request.urlopen(url + f"termo.pdf?id={codigo}&n=0&tipo=entrega", ti
 conteudo = pdf.read()
 assert conteudo[:5] == b"%PDF-" and len(conteudo) > 5000 and "termo-de-entrega" in pdf.headers["Content-Disposition"], len(conteudo)
 print("TERMO", len(conteudo), "bytes")
+etiquetas = urllib.request.urlopen(url + "etiquetas.pdf", timeout=90).read()
+assert etiquetas[:5] == b"%PDF-" and len(etiquetas) > 5000
+assert (equipe / "contas.json").is_file()
+programas = json.loads(next((equipe / "programas").glob("pc-*.json")).read_text(encoding="utf-8"))["programas"]
+print("PROGRAMAS", len(programas), programas[:3])
+lista = post(url + "programas-equipe")["lista"]
+chave = re.search(r"data-permitir='([^']+)'", lista)[1]
+post(url + "programa-permitir", {"chave": chave, "permitido": False})
+assert "1 computador tem programa que n" in post(url + "programas-equipe")["lista"] and "deveria estar instalado" in pagina(url + "painel.html")
+ok("etiquetas em PDF e programas da equipe, com aviso do nao permitido")
+
+# O que ocupa espaço: só o temporário antigo sai
+import ctypes  # noqa: E402
+temporaria = Path(tempfile.gettempdir()).resolve()
+antigo, recente = temporaria / "inv-antigo/teste.tmp", temporaria / "teste-recente.tmp"
+antigo.parent.mkdir()
+for a in (antigo, recente):
+    a.write_bytes(b"x" * 4096)
+alca = ctypes.windll.kernel32.CreateFileW(str(antigo), 0x100, 7, None, 3, 0, None)  # muda a data de criação para 30 dias atrás
+quando = ctypes.c_uint64(int((time.time() - 30 * 86400 + 11644473600) * 10_000_000))
+assert ctypes.windll.kernel32.SetFileTime(ctypes.c_void_p(alca), ctypes.byref(quando), ctypes.byref(quando), ctypes.byref(quando))
+ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(alca))
+post(url + "espaco")
+medido = esperar(lambda: (e := post(url + "espaco-estado"))["fase"] != "medindo" and e, 400, "a medição não terminou")
+print("ESPACO", json.dumps(medido)[:900])
+assert medido["fase"] == "fim" and medido["temporarios"] >= 4096 and any(p["nome"] == "Windows" and p["bytes"] > 5e9 for p in medido["pastas"])
+print("LIMPEZA", post(url + "limpar"))
+assert not antigo.exists() and not antigo.parent.exists() and recente.exists() and Path(sys.executable).exists()
+print("LIXEIRA", post(url + "lixeira"))
+post(url + "coleta")  # o programa continua de pé depois de limpar a pasta temporária
+ok("mediu o disco, apagou so o temporario antigo e esvaziou a lixeira")
 ok("aba Ativos, pasta da equipe, entrega com termo em PDF, planilha e cor")
 
 # Saúde, histórico e pedido de ajuda, com o Windows respondendo de verdade
 inv = json.loads(next((Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/relatorios")).glob("*.json")).read_text(encoding="utf-8"))
 print("SAUDE", json.dumps(inv["saude"]))
+r = subprocess.run(["powercfg", "/batteryreport", "/xml", "/output", str(TEMP / "b.xml")], capture_output=True)
+print("BATERIA", r.returncode, (TEMP / "b.xml").read_bytes()[:1500] if (TEMP / "b.xml").exists() else r.stdout[:200] + r.stderr[:200])
 assert inv["saude"]["lida"] and inv["saude"]["windows"]["ultima"], "não leu a saúde da máquina"
 assert Path(os.environ["LOCALAPPDATA"], "InventarioDeMaquinas/historico.json").is_file()
 post(url + "pedir", {"descricao": "Teste do pedido de ajuda", "nome": "Ana", "setor": "RH", "urgente": True})
@@ -151,6 +201,10 @@ conteudo = json.loads(pedido.read_text(encoding="utf-8"))
 pedido.write_text(json.dumps(dict(conteudo, resposta={"chamado": 9, "situacao": "em_atendimento", "tecnico": "Harry", "solucao": "", "atualizado": ""})), encoding="utf-8")
 esperar(lambda: post(url + "coleta")["aviso"] == "Harry está atendendo seu pedido", 50, "não avisou que o pedido está sendo atendido")
 assert "Harry est" in post(url + "pedidos")["lista"]
+pedido.write_text(json.dumps(dict(conteudo, resposta={"chamado": 9, "situacao": "fechado", "tecnico": "Harry", "solucao": "Feito", "atualizado": "2026-01-01T10:00:00"})), encoding="utf-8")
+assert "data-avaliar" in post(url + "pedidos")["lista"]
+post(url + "avaliar", {"id": pedido.stem, "resolvido": True, "nota": 5})
+assert json.loads(pedido.with_suffix(".avaliacao").read_text(encoding="utf-8"))["nota"] == 5
 # O programa roda sem administrador: a mesma leitura com os direitos de um usuário comum
 simples = TEMP / "simples.py"
 simples.write_text(f"import sys, json; sys.path.insert(0, {str(RAIZ)!r}); import ctypes; from inventario import saude\n"
@@ -241,6 +295,7 @@ print([(m["nome"], m["automatica"], m["alertas"]) for m in lista])
 assert any(m["nome"] == socket.gethostname() and m["automatica"] for m in lista)
 assert "Montando o invent" in pagina(url)  # a leitura completa começa quando a janela abre
 esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
+assert codigo_de(url + "ativos.xlsx") == 200  # "continuar conectado" vale depois de reabrir
 ok("inicia com o Windows ao lado do relogio e deixa a lista para o sistema de chamados")
 
 # 6. Drivers: a cópia com permissão de administrador é aberta e devolve o resultado

@@ -26,6 +26,7 @@ Nasceu da rotina de suporte de TI: antes de atender um chamado ou planejar uma t
 | Saúde do disco | situação que o disco informa ao Windows: saudável, com desgaste ou com sinal de falha |
 | Segurança | antivírus ligado ou desligado e data da última atualização do Windows |
 | Histórico | memória, discos e programas que mudaram, e em quantos dias o disco enche |
+| Bateria | quanto o notebook ainda guarda da capacidade original e quantas cargas já teve |
 | Rede | endereço IP de cada placa |
 | Programas | programas instalados, versão e fabricante (lidos do Registro do Windows) |
 | Drivers | versão instalada, versão nova no Windows Update, aparelhos com erro ou sem driver |
@@ -54,6 +55,24 @@ A pessoa escreve o que está acontecendo, cola um print com Ctrl+V e clica em **
 
 Para funcionar entre computadores, todos precisam usar a mesma pasta em **Ajustes > Pasta da equipe**, inclusive o que tem o Sistema de Chamados. Quem acessa a pasta consegue ler os pedidos.
 
+Depois de resolvido, a pessoa dá uma nota de 1 a 5 ou diz que não resolveu. Nesse caso o chamado reabre sozinho (Sistema de Chamados 1.9.0 ou mais novo).
+
+## Login
+
+As abas **Ativos** e **Ajustes** e a lista de programas da equipe pedem login. Painel, Drivers, Discos e Pedir ajuda são de quem usa o computador e continuam sem senha.
+
+A primeira conta criada é a do **administrador**, que cadastra as outras em **Ajustes > Contas da equipe**. O **técnico** usa Ativos e Ajustes, mas não mexe nas contas. As contas ficam na pasta da equipe e valem em todos os computadores que usam a mesma pasta: crie a sua antes de distribuir o programa. Cada conta tem um código de recuperação, mostrado uma vez.
+
+O login fecha as telas do programa, não a pasta. Quem consegue gravar na pasta da equipe pelo Windows ainda alcança os arquivos dela, inclusive o das contas (com as senhas embaralhadas). Dê acesso à pasta só a quem precisa.
+
+## Programas da equipe
+
+Em **Programas > Programas da equipe** aparecem todos os programas dos computadores, em quantos estão, as versões e quem tem cada um. Marque com **Não permitir** o que não deveria estar instalado: a tela e o Painel das máquinas passam a avisar. O programa só avisa, não desinstala.
+
+## O que ocupa espaço
+
+Em **Discos**, **Medir agora** mostra o tamanho das pastas da pessoa, dos programas e do Windows, e os maiores arquivos. **Apagar temporários** remove só arquivos da pasta temporária dessa pessoa parados há mais de uma semana. A lixeira tem botão próprio, com confirmação.
+
 ## Botões do programa
 
 - **Atualizar:** procura a versão nova no GitHub, baixa, confere o arquivo, instala, fecha a janela antiga e reabre o programa. Instalado, ele também se atualiza sozinho quando a janela está fechada (dá para desligar em Ajustes).
@@ -69,6 +88,8 @@ A aba **Ativos** conta computadores, tablets e celulares por modelo e gera um re
 - **Celulares e tablets:** o programa não roda neles. Cadastre à mão, importe uma planilha (.xlsx ou .csv com a coluna Modelo) ou ligue o aparelho por USB para ele aparecer na lista.
 - **Garantia:** informe a data da compra e o prazo em meses. O que vence nos próximos 60 dias aparece em vermelho, e a máquina avisa na própria tela.
 - **Entrega e devolução:** o botão **Entregas** registra quem recebeu o aparelho, quando e com quais acessórios, guarda o histórico e gera o termo em PDF para assinar. Confira o texto do termo com a sua empresa antes de usar.
+- **Quando trocar:** soma idade, memória, disco, bateria e quantidade de chamados em 12 meses, e mostra os motivos. A idade vem da data da compra, então vale preencher. É uma sugestão: os pontos estão em `inventario/troca.py`.
+- **Etiquetas com QR Code:** PDF em folha A4, 24 por folha, ou uma só pelo botão **Etiqueta** em Editar. O código tem nome, modelo, série e patrimônio em texto, sem o nome da pessoa.
 - O número de série ou IMEI evita contar o mesmo aparelho duas vezes, mesmo que o computador mude de nome.
 
 ## Painel das máquinas
@@ -82,7 +103,7 @@ Junta todos os computadores numa página só, com modelo, sistema, memória, dis
 
 O [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) 1.3.0 ou mais novo, no mesmo computador, lê sozinho a lista de máquinas com os problemas de cada uma: disco cheio ou falhando, pouca memória, drivers, antivírus desligado, Windows sem atualizar e tempo sem contato. Lá, um clique abre o chamado já preenchido.
 
-Em **Ajustes > Sistema de chamados**, o botão **Enviar máquinas** manda os aparelhos da aba Ativos para o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) (versão 1.2.0 ou mais nova), que passa a mostrar a máquina, os alertas e o número de série em cada chamado. O sistema de chamados não tem login e só atende o próprio computador, então os dois precisam estar no mesmo PC. A pasta da equipe garante que todas as máquinas vão juntas.
+Em **Ajustes > Sistema de chamados**, o botão **Enviar máquinas** manda os aparelhos da aba Ativos para o [Sistema de Chamados](https://github.com/harryson012/sistema-de-chamados) (versão 1.2.0 ou mais nova), que passa a mostrar a máquina, os alertas e o número de série em cada chamado. O envio direto só funciona com os dois no mesmo PC. A pasta da equipe garante que todas as máquinas vão juntas.
 
 ## Relatórios gerados
 
@@ -161,6 +182,12 @@ inventario/
   termo.py       termo de entrega e de devolução em PDF
   saude.py       saúde do disco, antivírus e atualizações do Windows
   historico.py   o que mudou na máquina e o ritmo do disco
+  contas.py      login: senhas, sessões e papéis
+  programas.py   programas de todos os computadores
+  bateria.py     capacidade da bateria
+  troca.py       quando trocar cada computador
+  etiqueta.py    etiquetas com QR Code
+  espaco.py      o que ocupa o disco e a limpeza dos temporários
   telas.py       abertura, instalação, Ativos, Pedir ajuda e Ajustes
   instalar.py    instalação, atalhos, início com o Windows e remoção
   janelas.py     fecha a janela da versão anterior depois de atualizar
@@ -183,7 +210,7 @@ tests/           testes com pytest
 
 ## Tecnologias
 
-Python · psutil · pytest · PyInstaller · GitHub Actions
+Python · psutil · segno · pytest · PyInstaller · GitHub Actions
 
 ## Licença
 

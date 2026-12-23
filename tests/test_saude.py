@@ -14,7 +14,7 @@ from inventario.painel import alertas_da_maquina
 from inventario.relatorio import alertas, gerar_html
 from inventario.servidor import Servidor
 from tests.test_ativos import pc
-from tests.test_botoes import post
+from tests.test_botoes import logado, post
 from tests.test_relatorio import INVENTARIO_FALSO
 
 HOJE = date.today()
@@ -105,7 +105,7 @@ def test_garantia():
     ativos.registrar_este_computador(pc("PC-1", "AAA1"))  # a leitura seguinte não apaga
     ativo, = ativos.ler_todos()
     assert ativo["garantia_meses"] == 12
-    s = Servidor(pc("PC-1", "AAA1"))
+    s = logado(pc("PC-1", "AAA1"))
     pagina = s.pagina()
     assert "A garantia vence em" in pagina and "Garantia vence em" in pagina
     assert not any("arantia" in t for t in chamados.montar([ativo])[0]["alertas"])  # não vira chamado sozinha

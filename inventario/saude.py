@@ -5,10 +5,11 @@ import re
 import subprocess
 from datetime import date, datetime
 
+from . import bateria
 from .powershell import SAIDA_JSON, rodar
 
 DIAS_SEM_ATUALIZAR = 60  # o Windows publica correções todo mês
-VAZIA = {"discos": [], "antivirus": [], "windows": {"ultima": "", "reiniciar": False}, "lida": False}
+VAZIA = {"discos": [], "antivirus": [], "windows": {"ultima": "", "reiniciar": False}, "bateria": None, "lida": False}
 
 # Cada parte falha sozinha: num Windows sem a Central de Segurança, o resto continua valendo.
 SCRIPT = r"""
@@ -91,10 +92,11 @@ def interpretar(bruto):
 def coletar_saude():
     if platform.system() != "Windows":
         return VAZIA
+    da_bateria = bateria.coletar()
     try:
-        return interpretar(rodar(SCRIPT, 60)[0])
+        return dict(interpretar(rodar(SCRIPT, 60)[0]), bateria=da_bateria)
     except (OSError, RuntimeError, ValueError, LookupError, TypeError, subprocess.TimeoutExpired):
-        return VAZIA
+        return dict(VAZIA, bateria=da_bateria)
 
 
 def dias_sem_atualizar(saude, hoje=None):

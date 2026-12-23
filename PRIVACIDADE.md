@@ -2,17 +2,18 @@
 
 Última atualização: 22 de dezembro de 2026.
 
-O Inventário de Máquinas não envia dados para o autor nem para servidores do projeto. Não há conta, anúncio nem coleta de estatísticas.
+O Inventário de Máquinas não envia dados para o autor nem para servidores do projeto. Não há anúncio nem coleta de estatísticas. O login das abas Ativos e Ajustes usa contas criadas pela própria equipe, que ficam só na pasta dela.
 
 ## O que o programa lê
 
-Nome do computador (hostname), usuário do Windows, versão do Windows, fabricante, modelo e número de série, processador, memória, discos, endereços IP, drivers, lista de programas instalados, situação dos discos, nome e situação do antivírus e data da última atualização do Windows. Guarda, só neste computador, o que mudou entre uma leitura e outra: memória, discos e programas. Também guarda o que a pessoa cadastra na lista de ativos, como responsável, setor, histórico de entregas, patrimônio e número de série ou IMEI de celulares e tablets.
+Nome do computador (hostname), usuário do Windows, versão do Windows, fabricante, modelo e número de série, processador, memória, discos, endereços IP, drivers, lista de programas instalados, situação dos discos, nome e situação do antivírus, data da última atualização do Windows e capacidade da bateria. Quando a pessoa clica em Medir agora, na aba Discos, lê o nome e o tamanho dos arquivos dela para mostrar os maiores; isso fica só na tela. Guarda, só neste computador, o que mudou entre uma leitura e outra: memória, discos e programas. Também guarda o que a pessoa cadastra na lista de ativos, como responsável, setor, histórico de entregas, patrimônio e número de série ou IMEI de celulares e tablets.
 
 ## Onde os dados ficam
 
 - **Neste computador**, na pasta de dados do programa.
-- **Na pasta da equipe**, só se a pessoa escolher uma em Ajustes. Vão para ela a lista de ativos e, de cada computador, o nome, o usuário, o tipo, o modelo, o número de série, a versão do Windows, o processador, a memória, o espaço em disco a contagem de drivers com problema ou para atualizar, e se há disco falhando, antivírus desligado ou Windows sem atualizar. Quem tem acesso à pasta vê esses dados. O dono da pasta decide quem acessa e por quanto tempo guarda.
-- **Num pedido de ajuda**, só quando a pessoa clica em Enviar pedido. Vão para a pasta da equipe o nome, o setor, o texto e o print que ela escolheu, com o nome do computador. Quem tem acesso à pasta vê o pedido. Sem pasta da equipe, ele fica neste computador.
+- **Na pasta da equipe**, só se a pessoa escolher uma em Ajustes. Vão para ela a lista de ativos e, de cada computador, o nome, o usuário, o tipo, o modelo, o número de série, a versão do Windows, o processador, a memória, o espaço em disco, a capacidade da bateria, a lista de programas instalados com a versão, a contagem de drivers com problema ou para atualizar, e se há disco falhando, antivírus desligado ou Windows sem atualizar. Quem tem acesso à pasta vê esses dados. O dono da pasta decide quem acessa e por quanto tempo guarda.
+- **Contas de login**, na pasta da equipe, com uma cópia em cada computador para entrar quando a rede cai: nome, usuário e papel. Senhas e códigos de recuperação são guardados embaralhados e não dá para ler de volta.
+- **Num pedido de ajuda**, só quando a pessoa clica em Enviar pedido. Vão para a pasta da equipe o nome, o setor, o texto e o print que ela escolheu, com o nome do computador. Quem tem acesso à pasta vê o pedido. A nota e o comentário sobre o atendimento vão para o mesmo lugar. Sem pasta da equipe, ele fica neste computador.
 - **No Sistema de Chamados**, só se a pessoa clicar em Enviar máquinas ou ligar o envio automático em Ajustes. Vão os aparelhos da lista de ativos, com os mesmos dados da pasta da equipe, para o endereço que a pessoa informou.
 
 ## Quando o programa usa a internet

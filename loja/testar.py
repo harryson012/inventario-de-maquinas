@@ -65,9 +65,13 @@ try:
     url = esperar(lambda: json.loads((dados / "sessao.json").read_text(encoding="utf-8"))["endereco"], 60, "o programa não abriu")
     esperar(lambda: post(url + "coleta")["fase"] == "pronto", 330, "a coleta não terminou")
     html = urllib.request.urlopen(url).read().decode()
-    assert "v-ativos" in html and "ms-settings:startupapps" in html and "instalado pela Microsoft Store" in html
+    assert "v-ativos" in html
     assert "class='btn mini ferramenta'" not in html and "id='distribuir'" not in html
     assert 'id="b-atualizar" hidden' in html
+    assert "Crie a conta do administrador" in html
+    post(url + "criar", {"nome": "Harry", "usuario": "harry", "senha": "teste-da-loja", "repetir": "teste-da-loja"})
+    html = urllib.request.urlopen(url).read().decode()
+    assert "ms-settings:startupapps" in html and "instalado pela Microsoft Store" in html and "id='distribuir'" not in html
     for acao in ("atualizar", "distribuir", "drivers-instalar", "ferramenta", "inicio", "instalar"):
         try:
             post(url + acao, {"codigos": ["x"], "id": "intel", "quando": "fundo"})
