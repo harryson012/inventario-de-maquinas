@@ -195,7 +195,9 @@ inventario/
   atualizar.py   procura e instala a versão nova do .exe
   enviar.py      print e relatório de problema
   servidor.py    liga os botões da página ao programa (só neste computador)
-  visual.py      aparência do relatório (CSS, ícones e abas)
+  visual.py      ícones e scripts da página
+  estilo.py      sistema visual (guia em docs/DESIGN.md)
+  fonte.py       letra dos títulos, embutida para o relatório salvo
   __main__.py    linha de comando (python -m inventario)
 executavel.py    ponto de entrada do .exe (PyInstaller)
 tests/           testes com pytest
@@ -214,4 +216,4 @@ Python · psutil · segno · pytest · PyInstaller · GitHub Actions
 
 ## Licença
 
-MIT. Política de assinatura de código: [CODE_SIGNING.md](CODE_SIGNING.md).
+MIT. A letra Bricolage Grotesque, que vai junto com o programa, usa a licença SIL Open Font License (`docs/LICENCA-Bricolage-Grotesque.txt`). Política de assinatura de código: [CODE_SIGNING.md](CODE_SIGNING.md).

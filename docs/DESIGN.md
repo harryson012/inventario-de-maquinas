@@ -9,6 +9,18 @@ O Inventário olha **para dentro de um aparelho**. A marca é uma peça de monta
 - **A placa.** O menu é uma placa amarela solta, com pinos. O que é desta máquina vem separado do que é da equipe de TI.
 - **Sem cartão para tudo.** Lista é linha, ficha é folha única dividida por fios, número é número grande.
 
+## Uma peça para cada pergunta
+
+| Tela | O que a peça mostra |
+|---|---|
+| Painel | um componente do computador |
+| Discos | 1% do espaço, em paredes de 100 |
+| Ativos | um aparelho, e a forma diz o tipo. Na torre, um ponto para trocar |
+| Pedir ajuda | um passo do pedido: enviado, recebido, em atendimento, resolvido |
+| Painel das máquinas | um computador da equipe, vermelho se tem alerta |
+
+Ajustes não usa peça: são duas folhas, a do computador e a da equipe.
+
 ## Sinais (`inventario/estilo.py`, bloco SINAIS)
 
 | Grupo | Valores |
@@ -34,6 +46,7 @@ As coisas **caem e encaixam**, na vertical, com um pequeno tranco. Botão é pe�
 | Peça vermelha da aba | 360 ms: solta, anda por fora, encaixa |
 | Troca de aba | 280 ms |
 | Peças da pilha | 360 ms, 40 ms entre uma e outra, de baixo para cima |
+| Parede do disco | 360 ms cada peça, por fileira, de baixo para cima |
 | Curva do disco | 800 ms |
 | Janelas | 260 ms |
 

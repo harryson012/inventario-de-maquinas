@@ -469,14 +469,28 @@ def _espaco(programa):
 <p class='recado' id='r-espaco' role='status'></p><div id='espaco' hidden><ul class='lista' id='e-pastas'></ul><h3 style='margin-top:22px'>Maiores arquivos</h3><ul class='lista fabricantes' id='e-maiores'></ul></div></section>"""
 
 
+def _parede(pct, unidade):
+    """O disco como uma parede de 100 peças: cada uma é 1% do espaço. Enche de baixo para cima."""
+    cheias = max(0, min(100, round(pct)))
+    pecas = "".join(f"<i style='--l:{4 - n // 20};--c:{n % 20}'{' class=vaga' if (4 - n // 20) * 20 + n % 20 >= cheias else ''}></i>" for n in range(100))
+    return f"<div class='parede {nivel_de_uso(pct)}' role='img' aria-label='Disco {_e(_unidade(unidade))}: {_num(pct)}% usado'>{pecas}</div>"
+
+
 def _discos(inv, programa=None):
-    topo = _topo("Discos", "Espaço usado em cada unidade. Acima de 90% vira alerta.")
+    topo = _topo("Discos", f"Cada peça é 1% do espaço. A partir de {LIMITE_DISCO_PCT}% o disco vira alerta.")
     if not inv["discos"]:
         return topo + "<p>Nenhum disco encontrado.</p>"
-    return topo + "<div class='discos'>" + "".join(
-        f"<div class='disco cartao'><div class='disco-topo'><strong>{_e(d['unidade'])}</strong>"
-        f"<span class='etiqueta'>{_num(d['uso_pct'])}% usado</span></div>{_barra(d['uso_pct'])}"
-        f"<p>{_num(d['livre_gb'])} GB livres de {_num(d['total_gb'])} GB</p></div>" for d in inv["discos"]) + "</div>" + _espaco(programa)
+    historico = inv.get("historico") or {}
+    series, ritmos = historico.get("serie") or {}, historico.get("ritmo") or {}
+
+    def disco(d):
+        ritmo = ritmos.get(d["unidade"])
+        frase = (f"Encheu {ritmo['encheu_gb']} GB em {ritmo['dias']} dias. Nesse ritmo, fica sem espaço em cerca de {_quantos(ritmo['faltam'], 'dia', 'dias')}." if ritmo and ritmo["faltam"] <= 365
+                 else "Sem subida que preocupe nas últimas semanas." if d["unidade"] in series else "O ritmo aparece aqui depois de alguns dias de leituras.")
+        curva = _curva(d["unidade"], series[d["unidade"]]) if d["unidade"] in series else ""
+        return (f"<section class='disco'><div class='quanto'><h2>{_e(d['unidade'])}</h2><strong>{_num(d['uso_pct'])}%<small>usado</small></strong><p>{_num(d['livre_gb'])} GB livres de {_num(d['total_gb'])} GB</p></div>"
+                f"{_parede(d['uso_pct'], d['unidade'])}<div class='ritmo'>{curva}<p>{frase}</p></div></section>")
+    return topo + "<div class='discos'>" + "".join(map(disco, inv["discos"])) + "</div>" + _espaco(programa)
 
 
 def _programas(inv, programa=None):

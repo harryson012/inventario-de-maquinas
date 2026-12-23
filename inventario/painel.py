@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .ativos import DIAS_SEM_CONTATO, dias_sem_contato
-from .relatorio import LIMITE_DISCO_PCT, LIMITE_MEMORIA_GB, _barra, _e, _num, _numero, _tabela, moldura
+from .relatorio import LIMITE_DISCO_PCT, LIMITE_MEMORIA_GB, _barra, _e, _num, _numero, _quantos, _tabela, moldura
 from .saude import DIAS_SEM_ATUALIZAR
 from .visual import SCRIPT
 
@@ -118,18 +118,18 @@ def gerar_painel(maquinas, config=None):
         return sum(any(t == tipo for t, _ in a) for a in avisos)
     com_alerta = sum(bool(a) for a in avisos)
     agora = datetime.now().strftime("%d/%m/%Y %H:%M")
-    selo = f"<b>{com_alerta}</b>com alerta" if com_alerta else "<b>✓</b>nenhum alerta"
-    corpo = f"""<div class='vista' id='v-painel'><section class='destaque'><div><div class='sobre'>Painel de {agora}</div>
-<h1>{len(maquinas)} {'máquina' if len(maquinas) == 1 else 'máquinas'}</h1><div>Todos os computadores juntos, com o último dado que cada um enviou</div></div><div class='selo'>{selo}</div></section>
-<section class='numeros'>{_numero('c-verm' if com('Disco cheio') else 'c-verd', 'discos', com('Disco cheio'), 'com disco cheio')}
-{_numero('c-lar' if com('Pouca memória') else 'c-verd', 'memoria', com('Pouca memória'), 'com pouca memória')}
-{_numero('c-lar' if com('Drivers') else 'c-verd', 'drivers', com('Drivers'), 'com drivers para resolver')}
-{_numero('c-ama' if com('Sem contato') else 'c-verd', 'alerta', com('Sem contato'), f'sem contato há mais de {DIAS_SEM_CONTATO} dias')}</section>"""
+    ordem = sorted(range(len(maquinas)), key=lambda n: (-len(avisos[n]), maquinas[n]["nome"].lower()))
+    situacao = f"{com_alerta} com alerta" if com_alerta else "nenhuma com alerta"
+    paredes = "".join(f"<button type='button' class='maquina{' alerta' if avisos[n] else ''}' style='--n:{k}' data-procurar='{_e(maquinas[n]['nome'])}' title='{_e(maquinas[n]['nome'])}: {_e('; '.join(t for _, t in avisos[n]) or 'nenhum alerta')}'>"
+                      f"<b>{_e(maquinas[n]['nome'])}</b><span>{_quantos(len(avisos[n]), 'alerta', 'alertas') if avisos[n] else 'em dia'}</span></button>" for k, n in enumerate(ordem))
+    tipos = (("Disco cheio", "com disco cheio"), ("Pouca memória", "com pouca memória"), ("Drivers", "com drivers para resolver"), ("Sem contato", f"sem contato há mais de {DIAS_SEM_CONTATO} dias"))
+    corpo = f"""<div class='vista entra' id='v-painel'><div class='vista-topo'><h1>{len(maquinas)} {'máquina' if len(maquinas) == 1 else 'máquinas'}</h1><p>{situacao[:1].upper() + situacao[1:]}. Último dado que cada uma enviou, em {agora}.</p></div>
+<div class='paredao'>{paredes}</div>
+<section class='numeros'>{''.join(_numero('', 'alerta', com(t), texto) for t, texto in tipos)}</section>"""
     if maquinas:
         chips = (f"<button class='chip' data-situacao='' aria-pressed='true'>Todas ({len(maquinas)})</button>"
                  f"<button class='chip' data-situacao='alerta' aria-pressed='false'>Com alerta ({com_alerta})</button>"
                  f"<button class='chip' data-situacao='ok' aria-pressed='false'>Sem alerta ({len(maquinas) - com_alerta})</button>")
-        ordem = sorted(range(len(maquinas)), key=lambda n: (-len(avisos[n]), maquinas[n]["nome"].lower()))
         corpo += _tabela("máquina", ["Nome", "Modelo", "Sistema", "Responsável", "Memória", "Disco", "Alertas", "Último contato"],
                          "".join(_linha(maquinas[n], avisos[n]) for n in ordem), chips)
     else:

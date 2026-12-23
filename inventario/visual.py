@@ -22,7 +22,7 @@ SCRIPT = """
     var recarga = primeira && (performance.getEntriesByType('navigation')[0] || {}).type === 'reload';
     document.querySelectorAll('.vista').forEach(function (v) {
       v.hidden = v.id !== 'v-' + nome; v.classList.remove('entra'); if (v.hidden || recarga) return;
-      [].forEach.call(v.children, function (f, n) { f.style.setProperty('--n', n); }); v.querySelectorAll('tbody tr:nth-child(-n+12), .peca').forEach(function (f, n) { f.style.setProperty('--n', n % 12); });
+      [].forEach.call(v.children, function (f, n) { f.style.setProperty('--n', n); }); v.querySelectorAll('tbody tr:nth-child(-n+12), .peca').forEach(function (f, n) { f.style.setProperty('--n', n % 12); }); v.querySelectorAll('.monte, .torre').forEach(function (m) { [].forEach.call(m.children, function (f, n) { f.style.setProperty('--n', n); }); });
       void v.offsetWidth; v.classList.add('entra'); setTimeout(function () { v.classList.remove('entra'); }, 1700);
     });
     document.dispatchEvent(new CustomEvent('vista', { detail: nome }));
@@ -93,6 +93,10 @@ SCRIPT = """
       chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); }); filtrar();
     }); });
   }
+  document.querySelectorAll('[data-procurar]').forEach(function (b) { b.addEventListener('click', function () {
+    var campo = document.querySelector('.filtravel .busca'), novo = campo.value === b.dataset.procurar ? '' : b.dataset.procurar; campo.value = novo; campo.dispatchEvent(new Event('input'));
+    document.querySelectorAll('[data-procurar]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b && !!novo)); }); if (novo) campo.scrollIntoView({ block: 'start' });
+  }); });
   window.ligarFiltro = ligarFiltro; document.querySelectorAll('.filtravel').forEach(ligarFiltro);
 })();
 """
@@ -304,14 +308,14 @@ SCRIPT_APP = """
   el('codigo-ok').addEventListener('click', function () { location.reload(); });
   el('d-codigo').addEventListener('cancel', function (ev) { ev.preventDefault(); });
   document.querySelectorAll('[data-login], [data-conta]').forEach(function (f) { f.addEventListener('submit', function (ev) {
-    ev.preventDefault(); var recado = f.querySelector('.recado') || f.closest('.cartao').querySelector('.recado'), botao = f.querySelector('.btn:not([type=button])'); recado.textContent = ''; botao.disabled = true;
+    ev.preventDefault(); var recado = f.querySelector('.recado') || f.closest('.item, .cartao').querySelector('.recado'), botao = f.querySelector('.btn:not([type=button])'); recado.textContent = ''; botao.disabled = true;
     chamar(f.dataset.login || f.dataset.conta, dadosDe(f)).then(function (r) { if (r.codigo) return mostrarCodigo(r); if (r.recado) { recado.textContent = r.recado; return f.reset(); } location.reload(); },
       function (e) { recado.textContent = e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.'; }).then(function () { botao.disabled = false; });
   }); });
-  document.querySelectorAll('[data-esqueci]').forEach(function (b) { b.addEventListener('click', function () { b.closest('.cartao').querySelectorAll('form').forEach(function (f) { f.hidden = !f.hidden; }); }); });
+  document.querySelectorAll('[data-esqueci]').forEach(function (b) { b.addEventListener('click', function () { b.closest('.item, .cartao').querySelectorAll('form').forEach(function (f) { f.hidden = !f.hidden; }); }); });
   document.querySelectorAll('[data-mudar]').forEach(function (b) { b.addEventListener('click', function () {
     var d = { id: b.dataset.mudar }; if (b.dataset.papel) d.papel = b.dataset.papel; else d.ativa = !!b.dataset.ativa;
-    chamar('conta-mudar', d).then(function () { location.reload(); }, function (e) { b.closest('.cartao').querySelector('.recado').textContent = 'Não deu para mudar: ' + e.message + '.'; });
+    chamar('conta-mudar', d).then(function () { location.reload(); }, function (e) { b.closest('.item, .cartao').querySelector('.recado').textContent = 'Não deu para mudar: ' + e.message + '.'; });
   }); });
   if (el('sair-da-conta')) el('sair-da-conta').addEventListener('click', function () { chamar('conta-sair').then(function () { location.reload(); }, alertar); });
 

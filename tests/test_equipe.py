@@ -263,3 +263,11 @@ def test_nota_do_atendimento():
     with pytest.raises(ValueError):
         pedidos.avaliar(p["id"], {"resolvido": True, "nota": 1})
     assert "Você deu nota 5" in telas.lista_pedidos(pedidos.meus()[0])
+
+
+def test_formularios_da_conta_acham_onde_escrever_o_recado():
+    """O script procura o recado na seção em volta do formulário. Trocar a classe da seção já quebrou isso uma vez."""
+    from pathlib import Path
+    fontes = [Path("inventario") / n for n in ("visual.py", "telas.py")]
+    script, telas = (f.read_text(encoding="utf-8") for f in fontes)
+    assert "closest('.cartao')" not in script and "class='item'><h3>Minha conta" in telas and "closest('.item, .cartao')" in script

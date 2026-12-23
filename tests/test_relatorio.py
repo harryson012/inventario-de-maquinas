@@ -84,3 +84,10 @@ def test_csv_de_versao_antiga_ganha_as_colunas_novas(tmp_path):
     assert [l["maquina"] for l in linhas] == ["PC-ANTIGO", "PC-SUPORTE-01"]
     assert linhas[0]["qtd_programas"] == "7"
     assert linhas[1]["drivers_desatualizados"] == "1"
+
+
+def test_parede_do_disco_tem_uma_peca_por_cento():
+    from inventario.relatorio import _parede
+    for pct, cheias, cor in ((0, 0, "ok"), (56.8, 57, "ok"), (80, 80, "atencao"), (94, 94, "critico"), (100, 100, "critico")):
+        parede = _parede(pct, "C:\\")
+        assert parede.count("<i ") == 100 and 100 - parede.count("class=vaga") == cheias and f"parede {cor}'" in parede
