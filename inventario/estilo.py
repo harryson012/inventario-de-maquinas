@@ -12,7 +12,7 @@ SINAIS = """
 @font-face { font-family:"Bricolage"; src:url(data:font/woff2;base64,""" + WOFF2 + """) format("woff2"); font-weight:200 800; font-display:block; }
 :root { --cor:#dd2c24; --barra:#ffc928; --tinta:#1f1a17; --texto:#241d18; --texto-2:#5b4e44; --mudo:#74665a;
   --fundo:#f7eed7; --superficie:#fffdf8; --superficie-2:#f9f1df; --linha:#e4d6ba; --contorno:#8d7c6b;
-  --vermelho:#d92a22; --laranja:#f08a00; --verde:#178a50; --neutro:#cfc4b2;
+  --vermelho:#d92a22; --laranja:#f08a00; --verde:#137a45; --neutro:#cfc4b2;
   --titulo:"Bricolage","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
   --e1:4px; --e2:8px; --e3:12px; --e4:18px; --e5:28px; --e6:44px; --menu:248px; --folga:14px;
   --t-toque:90ms; --t-menu:220ms; --t-janela:260ms; --t-pagina:280ms; --t-peca:360ms; --t-traco:800ms; --encaixa:cubic-bezier(.3,1.45,.5,1); --assenta:cubic-bezier(.2,.75,.25,1); --sobe:cubic-bezier(.5,0,.8,.4); }
