@@ -145,6 +145,17 @@ conteudo = json.loads(pedido.read_text(encoding="utf-8"))
 pedido.write_text(json.dumps(dict(conteudo, resposta={"chamado": 9, "situacao": "em_atendimento", "tecnico": "Harry", "solucao": "", "atualizado": ""})), encoding="utf-8")
 esperar(lambda: post(url + "coleta")["aviso"] == "Harry está atendendo seu pedido", 50, "não avisou que o pedido está sendo atendido")
 assert "Harry est" in post(url + "pedidos")["lista"]
+# O programa roda sem administrador: a mesma leitura com os direitos de um usuário comum
+simples = TEMP / "simples.py"
+simples.write_text(f"import sys, json; sys.path.insert(0, {str(RAIZ)!r}); import ctypes; from inventario import saude\n"
+                   f"open({str(TEMP / 'simples.json')!r}, 'w').write(json.dumps([bool(ctypes.windll.shell32.IsUserAnAdmin()), saude.coletar_saude()]))", encoding="utf-8")
+subprocess.run(["runas", "/trustlevel:0x20000", f'"{sys.executable}" "{simples}"'.replace('"', '\\"')], capture_output=True, stdin=subprocess.DEVNULL)
+for _ in range(60):
+    time.sleep(1)
+    if (TEMP / "simples.json").exists():
+        break
+time.sleep(1)
+print("SAUDE sem administrador", (TEMP / "simples.json").read_text() if (TEMP / "simples.json").exists() else "nao rodou")
 ok("saude da maquina, historico e pedido de ajuda com a resposta")
 
 # 3. Print e área de transferência
