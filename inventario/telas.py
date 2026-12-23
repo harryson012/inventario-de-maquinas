@@ -40,6 +40,11 @@ em Configurações &gt; Aplicativos.</p>{nota}
 
 # ---------- login ----------
 
+def _trancada():
+    """Peças lisas atrás do vidro do login: mostram que há uma tela ali, sem mostrar nada dela."""
+    return "<div class='trancada'><div class='atras' aria-hidden='true'>" + "<i></i>" * 8 + "</div>"
+
+
 def entrar(programa, titulo, texto):
     """No lugar de Ativos e de Ajustes, enquanto ninguém entrou."""
     def campo(nome, rotulo, tipo="text", extra=""):
@@ -48,17 +53,17 @@ def entrar(programa, titulo, texto):
         return _topo(titulo, texto) + f"<div class='aviso duvida'>{icone('alerta')}<span>{_e(programa['erro_contas'][:1].upper() + programa['erro_contas'][1:])}. Confira a rede e abra esta aba de novo.</span></div>"
     recado = "<p class='recado' role='alert'></p>"
     if not programa["tem_conta"]:
-        return _topo(titulo, texto) + f"""<section class='cartao login'><h3>Crie a conta do administrador</h3><p>Esta parte agora pede login. A primeira conta é a de quem cuida do inventário, e ela cadastra as outras.</p>
+        return _topo(titulo, texto) + _trancada() + f"""<section class='cartao login'><h3>Crie a conta do administrador</h3><p>Esta parte agora pede login. A primeira conta é a de quem cuida do inventário, e ela cadastra as outras.</p>
 <form data-login='criar'>{campo('nome', 'Seu nome')}{campo('usuario', 'Usuário', extra="autocapitalize='none' autocomplete='username' placeholder='Ex.: harry'")}
 {campo('senha', f'Senha, com {contas.MINIMO_SENHA} caracteres ou mais', 'password', f"minlength='{contas.MINIMO_SENHA}' autocomplete='new-password'")}{campo('repetir', 'Repita a senha', 'password', "autocomplete='new-password'")}
-{recado}<button class='btn'>Criar conta</button></form></section>"""
-    return _topo(titulo, texto) + f"""<section class='cartao login'><h3>Entrar</h3>
+{recado}<button class='btn'>Criar conta</button></form></section></div>"""
+    return _topo(titulo, texto) + _trancada() + f"""<section class='cartao login'><h3>Entrar</h3>
 <form data-login='entrar'><p>Use a conta que o administrador criou para você. O Painel e o Pedir ajuda não precisam de senha.</p>{campo('usuario', 'Usuário', extra="autocapitalize='none' autocomplete='username'")}{campo('senha', 'Senha', 'password', "autocomplete='current-password'")}
 <label class='marcar'><input type='checkbox' name='lembrar' checked>Continuar conectado neste computador por {contas.DIAS_LEMBRADO} dias</label>{recado}
 <div class='linha'><button class='btn'>Entrar</button><button type='button' class='btn claro' data-esqueci>Esqueci a senha</button></div></form>
 <form data-login='recuperar' hidden><p>Use o código que apareceu quando a conta foi criada. Se não tem o código, peça a um administrador para trocar a sua senha em Ajustes.</p>
 {campo('usuario', 'Usuário', extra="autocapitalize='none'")}{campo('codigo', 'Código de recuperação', extra="autocomplete='off' placeholder='XXXXX-XXXXX-XXXXX-XXXXX'")}{campo('senha', 'Senha nova', 'password', f"minlength='{contas.MINIMO_SENHA}' autocomplete='new-password'")}
-{recado}<div class='linha'><button class='btn'>Trocar a senha</button><button type='button' class='btn claro' data-esqueci>Voltar</button></div></form></section>"""
+{recado}<div class='linha'><button class='btn'>Trocar a senha</button><button type='button' class='btn claro' data-esqueci>Voltar</button></div></form></section></div>"""
 
 
 def _contas(programa):

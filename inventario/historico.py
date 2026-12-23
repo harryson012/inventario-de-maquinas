@@ -64,7 +64,23 @@ def anotar(inv, hoje=None):
         config.gravar_json(caminho, {"ultima": agora, "mudancas": mudancas, "discos": discos})
     except OSError:
         pass  # disco cheio: a tela mostra o que já se sabe
-    return {"mudancas": mudancas[:30], "ritmo": ritmo(discos, inv["discos"], hoje)}
+    return {"mudancas": mudancas[:30], "ritmo": ritmo(discos, inv["discos"], hoje), "serie": serie(discos, inv["discos"])}
+
+
+def serie(discos, atuais):
+    """{unidade: [[data, % usado]]} das leituras guardadas, para desenhar a curva."""
+    resultado = {}
+    for d in atuais:
+        pontos = []
+        for data, leitura in sorted(discos.items()):
+            try:
+                usado, total = leitura[d["unidade"]]
+                pontos.append([data, round(100 * usado / total, 1)])
+            except (LookupError, TypeError, ValueError, ZeroDivisionError):
+                continue
+        if len(pontos) >= 3:
+            resultado[d["unidade"]] = pontos
+    return resultado
 
 
 def ritmo(discos, atuais, hoje=None):

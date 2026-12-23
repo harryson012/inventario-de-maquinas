@@ -3,6 +3,7 @@
 import csv
 import html
 import json
+from datetime import date
 from pathlib import Path
 
 from . import NOVIDADES, __version__
@@ -172,21 +173,6 @@ def _abrir(qual, texto, endereco, programa):
     return f"<a class='btn claro mini' href='{endereco}'>{texto}</a>"
 
 
-def _acoes(inv, avisos, programa):
-    """Botões que ajudam a resolver o que a lista de atenção mostra."""
-    achados = dict(problemas_de_saude(inv["saude"])) if inv.get("saude") else {}
-    botoes = ""
-    if any(d["uso_pct"] >= LIMITE_DISCO_PCT for d in inv["discos"]) or _previsoes(inv):
-        botoes += _abrir("espaco", "Liberar espaço", "ms-settings:storagesense", programa)
-    if "antivirus" in achados:
-        botoes += _abrir("seguranca", "Segurança do Windows", "windowsdefender:", programa)
-    if "windows" in achados:
-        botoes += _abrir("atualizar", "Windows Update", "ms-settings:windowsupdate", programa)
-    if programa and avisos:
-        botoes += f"<button class='btn mini' data-ajuda='{_e('. '.join(avisos))}'>Pedir ajuda com isso</button>"
-    return f"<div class='linha' style='margin-top:14px;gap:9px'>{botoes}</div><p class='recado' role='status'></p>" if botoes else ""
-
-
 def _saude(inv, programa):
     saude, itens, nao_deu = inv.get("saude") or {}, [], "o Windows não informou"
 
@@ -218,35 +204,102 @@ def _saude(inv, programa):
             item("atencao" if fim[1] <= AVISO_GARANTIA else "ok", "Garantia", f"{'venceu' if fim[1] < 0 else 'vale até'} {'em ' if fim[1] < 0 else ''}{fim[0]:%d/%m/%Y}")
         else:
             itens.append(f"<li><span class='ponto'></span><span><b>Garantia:</b> não informada</span>" + (f"<button class='btn claro mini' data-ativo='{_e(json.dumps(este, ensure_ascii=False))}'>Informar a compra</button>" if programa["conta"] else "") + "</li>")
-    return f"<section class='cartao'><h3>Saúde e segurança</h3><ul class='lista'>{''.join(itens)}</ul></section>"
+    return f"<section><h3>Saúde e segurança</h3><ul class='lista'>{''.join(itens)}</ul></section>"
+
+
+def _curva(unidade, pontos):
+    """Uso do disco nas leituras guardadas. A escala vai de 0 a 100%, para a subida não parecer maior do que é."""
+    dias = [date.fromisoformat(d).toordinal() for d, _ in pontos]
+    largura = max(dias[-1] - dias[0], 1)
+    xy = [(round(100 * (d - dias[0]) / largura, 2), 100 - v) for d, (_, v) in zip(dias, pontos)]
+    linha = " ".join(f"{x},{y}" for x, y in xy)
+    dicas = _e(json.dumps([[x, f"{_data_br(d)}: {_num(v)}%"] for (x, _), (d, v) in zip(xy, pontos)]))
+    return (f"<div class='curva' data-pontos='{dicas}'><svg viewBox='0 0 100 100' preserveAspectRatio='none' role='img' aria-label='Uso do disco {_e(_unidade(unidade))}: de {_num(pontos[0][1])}% para {_num(pontos[-1][1])}%'>"
+            f"<polygon class='area' points='0,100 {linha} 100,100'/><line class='limite' x1='0' x2='100' y1='{100 - LIMITE_DISCO_PCT}' y2='{100 - LIMITE_DISCO_PCT}'/><polyline class='traco' pathLength='1' points='{linha}'/></svg>"
+            f"<i class='haste' hidden></i><span class='dica' hidden></span><p><span>{_data_br(pontos[0][0])}</span><span>Disco {_e(_unidade(unidade))}, linha em {LIMITE_DISCO_PCT}%</span><span>{_data_br(pontos[-1][0])}</span></p></div>")
 
 
 def _mudancas(inv):
     historico = inv.get("historico")
     if historico is None:
         return ""
+    series = historico.get("serie") or {}
+    curva = _curva(*max(series.items(), key=lambda s: s[1][-1][1])) if series else ""  # o disco mais cheio
     itens = [f"<li>Disco {_e(_unidade(u))} passou de {r['de_pct']}% para {r['para_pct']}%<small>últimos {r['dias']} dias</small></li>" for u, r in historico["ritmo"].items() if r["para_pct"] - r["de_pct"] >= 2]
-    itens += [f"<li>{_e(m['texto'])}<small>{_data_br(m['data'])}</small></li>" for m in historico["mudancas"][:8]]
+    itens += [f"<li>{_e(m['texto'])}<small>{_data_br(m['data'])}</small></li>" for m in historico["mudancas"][:6]]
     corpo = f"<ul class='lista mudou'>{''.join(itens)}</ul>" if itens else "<p>Nada desde a primeira leitura. Memória, discos e programas que mudarem aparecem aqui.</p>"
-    return f"<section class='cartao'><h3>O que mudou</h3>{corpo}</section>"
+    return f"<section><h3>O que mudou</h3>{curva}{corpo}</section>"
 
+
+def _pilha(inv, programa):
+    """O computador montado: uma peça por componente, da cor da situação dela."""
+    h, m, drivers, saude = inv["hardware"], inv["maquina"], inv["drivers"], inv.get("saude") or {}
+    total, conferido, pecas = contar(drivers), drivers["verificacao"] == "ok", []
+
+    def peca(desenho, nome, texto, valor, nivel="", vista="", pct=None):
+        pecas.append((desenho, nome, texto, valor, nivel, vista, pct))
+    peca("processador", "Processador", m["processador"] or h["processador"], f"{h['nucleos_logicos']} núcleos")
+    pouca = h["memoria_total_gb"] < LIMITE_MEMORIA_GB
+    peca("memoria", "Memória", f"{_num(h['memoria_em_uso_pct'])}% em uso agora" + (". É pouca para o Windows de hoje" if pouca else ""), f"{_num(h['memoria_total_gb'])} GB", "critico" if pouca else "", "", h["memoria_em_uso_pct"])
+    falhas = {"falha", "atencao"} & {d["situacao"] for d in saude.get("discos", [])}
+    for n, d in enumerate(inv["discos"][:4]):
+        nivel = nivel_de_uso(d["uso_pct"])
+        texto = f"{_num(d['livre_gb'])} GB livres de {_num(d['total_gb'])} GB" + (". O disco dá sinal de falha" if falhas and not n else "")
+        peca("discos", f"Disco {_unidade(d['unidade'])}", texto, f"{_num(d['uso_pct'])}%", "critico" if falhas and not n else "" if nivel == "ok" else nivel, "discos", d["uso_pct"])
+    if saude.get("bateria"):
+        nivel = bateria.nivel(saude["bateria"])
+        peca("bateria", "Bateria", "da capacidade original", f"{saude['bateria']['pct']}%", "" if nivel == "ok" else nivel, "", saude["bateria"]["pct"])
+    n_problema, n_novos = total["problema"], total["com_atualizacao"]
+    if not drivers["lista"]:
+        peca("drivers", "Drivers", "O Windows não informou", "?", "semdado", "drivers")
+    else:
+        texto = (f"{_quantos(n_problema, 'aparelho com problema', 'aparelhos com problema')}. " if n_problema else "") + (
+            _quantos(n_novos, "driver para atualizar", "drivers para atualizar") if conferido and n_novos else "Em dia" if conferido and not n_problema else "" if conferido else "Sem conferir no Windows Update")
+        peca("drivers", "Drivers", texto, str(n_problema + n_novos) if n_problema + n_novos else "✓" if conferido else "?", "critico" if n_problema else "atencao" if n_novos else "" if conferido else "semdado", "drivers")
+    if saude.get("lida"):
+        achados = dict(problemas_de_saude(saude))
+        antivirus = saude["antivirus"][0] if saude.get("antivirus") else None
+        texto = f"{antivirus['nome']} {'ligado' if antivirus['ligado'] else 'desligado'}" if antivirus else "O Windows não informou o antivírus"
+        nivel = "critico" if "antivirus" in achados else "atencao" if "windows" in achados else "" if antivirus else "semdado"
+        peca("protecao", "Proteção", texto + (". Windows sem atualizar" if "windows" in achados else ""), "✓" if not nivel else "?" if nivel == "semdado" else _quantos(dias_sem_atualizar(saude), "dia", "dias") if nivel == "atencao" else "!", nivel)
+    peca("programas", "Programas", "instalados", str(len(inv["programas"])), "", "programas")
+    cores = {"critico": "var(--vermelho)", "atencao": "var(--laranja)", "semdado": "var(--neutro)"}
+    html_ = ""
+    for n, (desenho, nome, texto, valor, nivel, vista, pct) in enumerate(pecas):
+        marca = {"critico": "com problema", "atencao": "pede atenção", "semdado": "sem informação"}.get(nivel, "")
+        nivel_html = f"<i class='nivel'><i style='width:{min(pct, 100)}%'></i></i>" if pct is not None else ""
+        tag, abre = ("button", f" data-vista='{vista}' title='Abrir {nome if vista != 'discos' else 'Discos'}'") if vista else ("div", "")
+        html_ += (f"<{tag} class='tijolo {nivel}' style='--n:{n};--de:{len(pecas)}'{abre}>{icone(desenho)}<b>{_e(nome)}</b><span>{_e(texto)}{f'<span class=so-leitor>, {marca}</span>' if marca else ''}</span>"
+                  f"<strong>{_e(valor)}</strong>{nivel_html}</{tag}>")
+    return (f"<div><div class='pilha' style='--topo-da-pilha:{cores.get(pecas[0][4], 'var(--barra)')};--de:{len(pecas)}'>{html_}</div>"
+            f"<div class='base'><b>{_e(m['fabricante'])} {_e(m['modelo'])}</b>{_e(m['tipo'])}, nº de série {_e(m['serie'] or 'não informado')}</div></div>")
+
+
+def _resolver(texto, programa):
+    """O botão que leva direto à solução de um aviso."""
+    if texto.startswith("Disco") and ("% de uso" in texto or "sem espaço" in texto):
+        return _abrir("espaco", "Liberar espaço", "ms-settings:storagesense", programa)
+    if "Windows sem atualizar" in texto:
+        return _abrir("atualizar", "Windows Update", "ms-settings:windowsupdate", programa)
+    if "ntivírus" in texto:
+        return _abrir("seguranca", "Segurança do Windows", "windowsdefender:", programa)
+    return "<button class='btn claro mini' data-vista='drivers'>Ver driver</button>" if texto.startswith("Driver") else ""
 
 
 def _painel(inv, programa=None):
     s, h, drivers = inv["sistema"], inv["hardware"], inv["drivers"]
-    avisos, total = alertas(inv) + _previsoes(inv), contar(drivers)
+    avisos = alertas(inv) + _previsoes(inv)
     vencendo = garantia_acabando(programa["este"]) if programa else ""
     if vencendo:
         avisos.append(vencendo)
     conferido = drivers["verificacao"] == "ok"
-    selo = (f"<b>{len(avisos)}</b>{'ponto' if len(avisos) == 1 else 'pontos'} de atenção" if avisos
-            else "<b>✓</b>nenhum alerta")
-
-    itens = [f"<li><span class='ponto critico'></span>{_e(a)}</li>" for a in avisos]
+    itens = [f"<li><span class='ponto critico'></span><span>{_e(a)}</span>{_resolver(a, programa)}</li>" for a in avisos]
     if not conferido:
-        itens.append(f"<li><span class='ponto atencao'></span>{_e(drivers['mensagem'])}</li>")
+        itens.append(f"<li><span class='ponto atencao'></span><span>{_e(drivers['mensagem'])}</span></li>")
     if not itens:
-        itens = ["<li><span class='ponto ok'></span>Tudo certo nesta máquina.</li>"]
+        itens = ["<li><span class='ponto ok'></span><span>Tudo certo nesta máquina.</span></li>"]
+    titulo = f"<b>{len(avisos)}</b> {'ponto' if len(avisos) == 1 else 'pontos'} de atenção" if avisos else "Nenhum alerta"
+    pedir = f"<button class='btn' data-ajuda='{_e('. '.join(avisos))}'>Pedir ajuda com isso</button>" if programa and avisos else ""
 
     ips = ", ".join(f"{p['ip']} ({p['placa']})" for p in inv["rede"]) or "sem rede"
     maquina = inv["maquina"]
@@ -260,21 +313,9 @@ def _painel(inv, programa=None):
     if drivers.get("placa"):
         ficha.insert(6, ("Placa-mãe", drivers["placa"]))
     ficha_html = "".join(f"<dt>{_e(a)}</dt><dd>{_e(b)}</dd>" for a, b in ficha)
-    atualizar = total["com_atualizacao"] if conferido else "?"
-    com_erro = total["problema"] if drivers["lista"] else "?"
-    return f"""
-<section class='destaque'><div><div class='sobre'>Relatório de {_e(inv['coletado_em'])}</div>
-<h1>{_e(s['maquina'])}</h1><div>{_e(s['sistema'])} {_e(s['versao'])}, usuário {_e(s['usuario'])}</div></div>
-<div class='selo'>{selo}</div></section>
-<section class='numeros'>
-{_numero('c-lar' if atualizar else 'c-verd', 'atualizar', atualizar, 'drivers para atualizar')}
-{_numero('c-verm' if com_erro else 'c-verd', 'alerta', com_erro, 'drivers com problema')}
-{_numero('c-ama', 'memoria', _num(h['memoria_total_gb']) + ' GB', _num(h['memoria_em_uso_pct']) + '% da memória em uso')}
-{_numero('c-verd', 'programas', len(inv['programas']), 'programas instalados')}
-</section>
-<div class='duas'><section class='cartao'><h3>O que precisa de atenção</h3><ul class='lista'>{''.join(itens)}</ul>{_acoes(inv, avisos, programa)}</section>
-<section class='cartao'><h3>Ficha da máquina</h3><dl>{ficha_html}</dl></section></div>
-<div class='duas'>{_saude(inv, programa)}{_mudancas(inv)}</div>"""
+    return f"""<div class='quem'><h1>{_e(s['maquina'])}</h1><p>{_e(s['sistema'])} {_e(s['versao'])}, usuário {_e(s['usuario'])}. Lido em {_e(inv['coletado_em'])}</p></div>
+<div class='montada'>{_pilha(inv, programa)}<section class='resolver'><h2>{titulo}</h2><ul class='lista'>{''.join(itens)}</ul>{pedir}<p class='recado' role='status'></p></section></div>
+<div class='folha'>{_saude(inv, programa)}{_mudancas(inv)}<section><h3>Ficha da máquina</h3><dl>{ficha_html}</dl></section></div>"""
 
 
 # ---------- Drivers ----------
@@ -491,6 +532,21 @@ def _janelas_do_programa():
 <div class="botoes"><button type="button" class="btn claro" data-fechar>Cancelar</button><button class="btn">Enviar</button></div></form></dialog>"""
 
 
+def _marca():
+    return f'<div class="marca">{LOGO}<div><strong>Inventário</strong><span>de máquinas</span></div></div>'
+
+
+def _menu(abas, acoes):
+    """A placa com as abas. Só nas telas do relatório."""
+    return (f"""<header class="nav">{_marca()}{abas}{acoes}</header><div class="procurar" role="search">{icone('buscar')}<input id="procura" type="search" placeholder="Procurar" aria-label="Procurar aparelho, programa ou ativo" autocomplete="off">"""
+            """<div class="achados" id="achados" hidden></div></div>""")
+
+
+def _faixa(acoes):
+    """Telas soltas (abertura, instalação e painel das máquinas): só a marca."""
+    return f'<header class="nav faixa">{_marca()}{acoes}</header>'
+
+
 def moldura(titulo, meio, corpo, scripts, config=None, acoes=""):
     """Página completa: barra do topo, cores escolhidas e os scripts."""
     config = config or {"cor": "padrao", "modo": ""}
@@ -506,9 +562,7 @@ def moldura(titulo, meio, corpo, scripts, config=None, acoes=""):
 <style>{ESTILO}</style>
 </head>
 <body>
-<header class="nav"><div class="marca">{LOGO}<div><strong>Inventário</strong><span>de máquinas</span></div></div>
-{meio}{acoes}</header>
-<main>{corpo}</main>
+{_menu(meio, acoes) if meio else _faixa(acoes)}<div class="{'quadro' if meio else ''}"><main>{corpo}</main></div>
 {codigo}</body>
 </html>
 """
@@ -528,18 +582,22 @@ def gerar_html(inv, programa=None):
     if programa:
         from .telas import ajuda, ajustes, ativos
         vistas += [("ativos", "Ativos", ativos(programa, inv)), ("ajustes", "Ajustes", ajustes(programa)), ("ajuda", "Pedir ajuda", ajuda(programa, inv))]
-    abas = "".join(
-        f"<button class='aba' role='tab' data-vista='{v}' aria-controls='v-{v}' aria-label='{nome}' title='{nome}'>{icone(v)}<span>{nome}</span>"
-        + (f"<b>{pendentes}</b>" if v == "drivers" and pendentes else "") + "</button>"
-        for v, nome, _ in vistas)
+    def aba(v, nome):
+        return (f"<button class='aba' role='tab' data-vista='{v}' aria-controls='v-{v}' aria-label='{nome}' title='{nome}'>{icone(v)}<span>{nome}</span>"
+                + (f"<b>{pendentes}</b>" if v == "drivers" and pendentes else "") + "</button>")
+    grupos = [(maquina, ("painel", "drivers", "discos", "programas", "ajuda")), ("Equipe de TI", ("ativos", "ajustes"))] if programa else [(maquina, ("painel", "drivers", "discos", "programas"))]
+    nomes = {v: nome for v, nome, _ in vistas}
+    abas = "<i class='encaixe' aria-hidden='true'></i>" + "".join(
+        f"<div class='grupo' role='presentation'><span>{_e(titulo)}</span></div>" + "".join(aba(v, nomes[v]) for v in quais) for titulo, quais in grupos)
     secoes = "".join(f"<div class='vista' role='tabpanel' id='v-{v}'>{corpo}</div>" for v, _, corpo in vistas)
     acoes = f"""<div class="acoes"><button class="acao" id="b-relatorio" title="Enviar relatório de problema">{icone('enviar')}<span>Enviar relatório</span></button>
 <button class="acao" id="b-atualizar"{' hidden' if programa and programa["loja"] else ''} title="Procurar versão nova">{icone('atualizar')}<span>Atualizar</span></button>
-<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}</button></div>"""
+<button class="modo" aria-label="Trocar entre modo claro e escuro" title="Modo claro ou escuro">{icone('modo')}<span>Claro ou escuro</span></button>
+<button class="acao" id="recolher" title="Recolher ou abrir o menu" aria-label="Recolher ou abrir o menu">{icone('recolher')}<span>Recolher menu</span></button></div>"""
     rodape = f"{_janelas(inv)}{_janela_drivers() + _janelas_do_programa() if programa else ''}\n<footer>Inventário de Máquinas {__version__}, github.com/harryson012/inventario-de-maquinas</footer>"
     scripts = [SCRIPT_PROGRAMA] * bool(programa) + [SCRIPT, SCRIPT_BOTOES] + [SCRIPT_APP] * bool(programa)
     return moldura(f"Inventário de {maquina}", f'<div class="abas" role="tablist">{abas}</div>', secoes, scripts,
-                   programa and programa["config"], acoes).replace("</main>\n", f"</main>\n{rodape}\n", 1)
+                   programa and programa["config"], acoes).replace("</main></div>\n", f"</main>\n{rodape}\n</div>\n", 1)
 
 
 def salvar_html(inv, caminho):
